@@ -47,9 +47,9 @@ const shown = (frame, pattern, ms = 120000) =>
     check("another machine is offered the history's notebook",
         await shown(second.frame, "/New conversation, add to/"));
     const early = await second.frame.locator("body").innerText();
-    check("nothing starts before the user decides", !/Ready\./.test(early));
+    check("nothing starts before the user decides", !/olit ready/i.test(early));
     await second.frame.locator("button", { hasText: "New conversation, add to" }).first().click();
-    check("adding to it starts the session", await shown(second.frame, "/Ready\\./"));
+    check("adding to it starts the session", await shown(second.frame, "/olit ready/i"));
     check("adding to it says the earlier transcript is not brought back",
         await shown(second.frame, "/without the earlier transcript/"));
     const restored = await second.frame.locator("body").innerText();

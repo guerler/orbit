@@ -37,7 +37,9 @@ export const browserEnv: OrbitWorkerEnv = {
   python: (request) => browserPython(request.pyodideURL),
   keep: async (brand, user, request) => {
     if (user === undefined) return { storage: new MemoryStorage(), ledger: createMemoryLedger() };
-    await holdStorage(`${brand.id}:storage`, {
+    // The file pool is one per origin, whichever Galaxy user opens it, so the tab lock is too.
+    const pool = request.pool ?? brand.id;
+    await holdStorage(`${pool}:storage`, {
       steal: request.steal,
       waiting: () => browserEnv.post({ type: "waiting" }),
       lost: () => {
@@ -45,9 +47,9 @@ export const browserEnv: OrbitWorkerEnv = {
         self.close();
       },
     });
-    const { storage, unkept } = await openStorage(`${brand.id}-${user}-orbit`, brand.id);
+    const { storage, unkept } = await openStorage(`${pool}-${user}-orbit`, pool);
     // Its own files, like the storage, and the same fallback to memory when they can't be opened.
-    const opened = await openLedger(opfsFile(`${brand.id}-${user}-orbit-ledger.json`));
+    const opened = await openLedger(opfsFile(`${pool}-${user}-orbit-ledger.json`));
     return { storage, ledger: opened.ledger, unkept: unkept ?? opened.unkept };
   },
   root: "/orbit",

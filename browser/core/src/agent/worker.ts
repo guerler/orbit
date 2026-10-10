@@ -22,6 +22,7 @@ export interface OpenRequest {
   saved?: { id: string; document: SessionDocument };
   /** Take the conversation over from the tab that has it open. */
   steal?: boolean;
+  pool?: string;
 }
 
 /** Why follow-ups are waiting for the user, when they are. */
