@@ -94,6 +94,7 @@ export interface OrbitBrowserOptions {
   sessions?: SessionStore;
   /** The same brand as the flavor's worker, whose stored state the page reads under it. */
   brand?: Brand;
+  pool?: string;
 }
 
 /** The mounted page, as its host sees it. */
@@ -341,7 +342,8 @@ export async function mountOrbitBrowser(
     pyodideURL: options.pyodideURL,
     config: workerConfig(),
     placement: { historyId: launch.historyId, datasetId: config.dataset_id },
-    ...(launch.saved ? { saved: launch.saved } : {}),
+    ...(options.pool ? { pool: options.pool } : {}),
+    ...(launch.saved ? { saved: { ...launch.saved, id: keptAs(launch.saved.id) } } : {}),
   };
 
   const confirm = createConfirm({
@@ -412,8 +414,8 @@ export async function mountOrbitBrowser(
           launch.saved
             ? "Ready."
             : view.turns
-              ? "Restored this history's conversation from this browser. Ready."
-              : "Ready. Ask me to run something.",
+              ? `Restored this history's conversation from this browser. ${name} ready.`
+              : `${name} ready. Ask me to run something.`,
         );
         if (launch.greeting) {
           info(launch.greeting);
