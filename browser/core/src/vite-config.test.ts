@@ -8,6 +8,7 @@ const ENV = [
   "ORBIT_BUILD_TIME",
   "LOOM_BUILD_COMMIT",
   "LOOM_BUILD_TIME",
+  "NODE_ENV",
 ] as const;
 const saved = Object.fromEntries(ENV.map((k) => [k, process.env[k]]));
 
@@ -18,8 +19,11 @@ afterEach(() => {
   }
 });
 
-const config = (command: "build" | "serve") =>
-  orbitBrowserVite({ command, flavorRoot: "/tmp/flavor" });
+// A build refuses anything but a production NODE_ENV, which vitest sets to "test".
+const config = (command: "build" | "serve") => {
+  process.env.NODE_ENV = "production";
+  return orbitBrowserVite({ command, flavorRoot: "/tmp/flavor" });
+};
 
 describe("Orbit's brain in the worker", () => {
   // The worker's only brain: every build and the dev server stand Node out of its way.

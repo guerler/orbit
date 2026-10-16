@@ -78,7 +78,8 @@ function buildCommit(): string {
   const pinned = readOrbitEnv("BUILD_COMMIT");
   if (pinned !== undefined) return pinned;
   try {
-    return execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding: "utf8" }).trim();
+    const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" }).trim();
+    return git("rev-parse", "--short", "HEAD") + (git("status", "--porcelain") ? "-dirty" : "");
   } catch {
     return "";
   }
@@ -205,16 +206,95 @@ const orbitOnwarn = (
 const PYODIDE = path.dirname(createRequire(import.meta.url).resolve("pyodide/package.json"));
 const WHEELS = fileURLToPath(new URL("./temp/pyodide", import.meta.url));
 
+/** Pyodide's runtime files: its package also has demo consoles, which load scripts from CDNs. */
+const PYODIDE_RUNTIME = [
+  "pyodide.mjs",
+  "pyodide.js",
+  "pyodide.asm.js",
+  "pyodide.asm.wasm",
+  "python_stdlib.zip",
+  "pyodide-lock.json",
+];
+
 /** Pyodide and the wheels the agent loads beside it, copied next to the bundle Galaxy serves. */
 const copyPyodide: Plugin = {
   name: "orbit-browser-pyodide-copy",
   writeBundle(options) {
     const dest = path.join(options.dir!, "pyodide");
     fs.mkdirSync(dest, { recursive: true });
-    fs.cpSync(PYODIDE, dest, { recursive: true });
+    for (const file of PYODIDE_RUNTIME) {
+      fs.copyFileSync(path.join(PYODIDE, file), path.join(dest, file));
+    }
     for (const wheel of fs.readdirSync(WHEELS).filter((f) => f.endsWith(".whl"))) {
       fs.copyFileSync(path.join(WHEELS, wheel), path.join(dest, wheel));
     }
+  },
+};
+
+const LICENSE_FILE = /^(licen[cs]e|copying)/i;
+
+function packageOf(file: string): { dir: string; pkg: Record<string, string> } | undefined {
+  let dir = path.dirname(file);
+  let found: { dir: string; pkg: Record<string, string> } | undefined;
+  while (!found && dir.includes("node_modules")) {
+    const manifest = path.join(dir, "package.json");
+    const pkg = fs.existsSync(manifest) ? JSON.parse(fs.readFileSync(manifest, "utf8")) : {};
+    if (pkg.name) found = { dir, pkg };
+    else dir = path.dirname(dir);
+  }
+  return found;
+}
+
+/** Every worker's packages: each worker writes the same notice, so each writes all of them. */
+const workerPackages = new Map<string, string>();
+
+const workerLicenses: Plugin = {
+  name: "orbit-browser-worker-licenses",
+  generateBundle(_options, bundle) {
+    const entries = workerPackages;
+    for (const chunk of Object.values(bundle)) {
+      for (const id of chunk.type === "chunk" ? chunk.moduleIds : []) {
+        const found = id.startsWith("\0") ? undefined : packageOf(id);
+        if (found) {
+          const { name, version, license } = found.pkg;
+          const file = fs.readdirSync(found.dir).find((f) => LICENSE_FILE.test(f));
+          const text = file
+            ? `\n${fs.readFileSync(path.join(found.dir, file), "utf8").trim()}\n`
+            : "";
+          entries.set(
+            `${name}@${version}`,
+            `\n## ${name} - ${version}${license ? ` (${license})` : ""}\n${text}`,
+          );
+        }
+      }
+    }
+    const listed = [...entries.keys()].sort().map((key) => entries.get(key));
+    this.emitFile({
+      type: "asset",
+      fileName: "THIRD_PARTY_LICENSES.worker.md",
+      source: `# Licenses\n\nThe worker bundles dependencies which contain the following licenses:\n${listed.join("")}`,
+    });
+  },
+};
+
+const LICENSES = fileURLToPath(new URL("./licenses", import.meta.url));
+const FONTS = fileURLToPath(new URL("../../app/src/renderer/assets/fonts", import.meta.url));
+const ES_TOOLKIT = path.dirname(createRequire(import.meta.url).resolve("es-toolkit/package.json"));
+const SKILLS_LICENSE = fileURLToPath(
+  new URL("../../extensions/orbit/vendor/skills/skills/LICENSE", import.meta.url),
+);
+
+const copyLicenses: Plugin = {
+  name: "orbit-browser-licenses-copy",
+  writeBundle(options) {
+    const dest = path.join(options.dir!, "licenses");
+    fs.cpSync(LICENSES, dest, { recursive: true });
+    for (const font of ["inter", "jetbrains-mono"]) {
+      fs.copyFileSync(path.join(FONTS, font, "OFL.txt"), path.join(dest, `${font}-OFL.txt`));
+    }
+    fs.copyFileSync(path.join(ES_TOOLKIT, "NOTICE"), path.join(dest, "es-toolkit-NOTICE"));
+    // The galaxy-skills corpus ships beside the worker.
+    fs.copyFileSync(SKILLS_LICENSE, path.join(dest, "galaxy-skills-LICENSE"));
   },
 };
 
@@ -259,6 +339,10 @@ export function orbitBrowserVite({
   page?: string;
   worker?: string;
 }): UserConfig {
+  // Vite builds for development under NODE_ENV=development, from the shell or a .env file.
+  if (command === "build" && (process.env.NODE_ENV ?? "production") !== "production") {
+    throw new Error(`NODE_ENV is "${process.env.NODE_ENV}"; a build must be a production build.`);
+  }
   const { env, missing } = readEnv();
   // The aliases and the builtin guard stand Node out of the worker's way; tests run under Node.
   const forWorker = mode !== "test";
@@ -269,10 +353,12 @@ export function orbitBrowserVite({
   }
   return {
     base: "./",
+    envDir: command === "build" ? false : undefined,
     build: {
       // Beside where the dev server serves Pyodide from, whatever directory Vite runs in.
       outDir: path.resolve(flavorRoot, "static"),
       emptyOutDir: true,
+      license: { fileName: "THIRD_PARTY_LICENSES.md" },
       rollupOptions: {
         onwarn: orbitOnwarn,
         output: {
@@ -287,7 +373,7 @@ export function orbitBrowserVite({
       ...(command === "build" ? defines() : defines(env)),
     },
     plugins: [
-      ...(command === "build" ? [copyPyodide] : [servePyodide(flavorRoot)]),
+      ...(command === "build" ? [copyPyodide, copyLicenses] : [servePyodide(flavorRoot)]),
       ...(forWorker ? [orbitGuard] : []),
     ],
     resolve: {
@@ -335,7 +421,7 @@ export function orbitBrowserVite({
     },
     worker: {
       format: "es",
-      plugins: () => (forWorker ? [orbitGuard] : []),
+      plugins: () => [workerLicenses, ...(forWorker ? [orbitGuard] : [])],
       // One file: WebKit runs a worker's entry module again when a chunk imports from it, and
       // the second copy takes over the worker's messages without its state.
       rollupOptions: {
