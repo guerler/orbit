@@ -49,7 +49,7 @@ describe("the description Olit publishes about itself", { timeout: 120_000 }, ()
   });
 
   it("names the sections of the prompt the brain sends", () => {
-    expect(doc.prompt_blocks).toEqual(expect.arrayContaining(["Current date", "Olit terms"]));
+    expect(doc.prompt_blocks).toEqual(expect.arrayContaining(["Current date", "Terms"]));
   });
 
   it("covers the agent's modules and skips the vendored skills", () => {

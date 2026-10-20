@@ -8,6 +8,22 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { text, toolCall } from "../fake-model";
 
+const recordFailure = vi.hoisted(() => ({ next: false }));
+
+vi.mock("../records", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../records")>();
+  return {
+    ...actual,
+    slugForSession: (sessionId: string) => {
+      if (recordFailure.next) {
+        recordFailure.next = false;
+        throw new Error("the record could not be made");
+      }
+      return actual.slugForSession(sessionId);
+    },
+  };
+});
+
 const LLM = "http://llm.test/v1";
 const GALAXY = "http://galaxy.test";
 const JOB = "aaaa000000000001";
@@ -186,22 +202,24 @@ describe("the Orbit worker", { timeout: 30_000 }, () => {
   });
 
   describe("a history with earlier records", () => {
-    // Orbit's own record, the browser brain's, and a deleted one of Orbit's.
+    const SESSION_A = "4f2a9c1b-7d3e-4a21-9f00-1b2c3d4e5f60";
+    const SESSION_C = "9a8b7c6d-0000-4000-8000-111122223333";
+    // A record, a page of the user's that only looks like one, and a deleted record.
     const seed = [
-      { id: "page-old", slug: "orbit-orbit-sess-a", content: "Earlier analysis notes." },
-      { id: "page-browser", slug: "orbit-sess-b", content: "The browser brain's." },
-      { id: "page-gone", slug: "orbit-orbit-sess-c", content: "Deleted.", deleted: true },
+      { id: "page-old", slug: `notebook-${SESSION_A}`, content: "Earlier analysis notes." },
+      { id: "page-mine", slug: "notebook-analysis", content: "The user's own page." },
+      { id: "page-gone", slug: `notebook-${SESSION_C}`, content: "Deleted.", deleted: true },
     ];
     const submit = [
       () => toolCall("run_tool", { history_id: "h1", tool_id: "cat1", inputs: {} }),
       () => text("submitted"),
     ];
 
-    it("offers only Orbit's live records, and starts nothing until the user picks", async () => {
+    it("offers only live records, and starts nothing until the user picks", async () => {
       const { fake, seen } = await worker([], undefined, undefined, seed);
       expect(seen("recoverable")).toHaveLength(1);
       expect(seen("recoverable")[0].records).toEqual([
-        expect.objectContaining({ pageId: "page-old", sessionId: "sess-a" }),
+        expect.objectContaining({ pageId: "page-old", sessionId: SESSION_A }),
       ]);
       expect(seen("ready")).toEqual([]);
       expect(seen("events")).toEqual([]);
@@ -257,8 +275,8 @@ describe("the Orbit worker", { timeout: 30_000 }, () => {
       send({ type: "submit", text: "run cat on it" });
       await vi.waitFor(() => expect(fake.pages.size).toBe(4), { timeout: 10_000 });
       const made = [...fake.pages.values()].at(-1)!;
-      expect(made.slug).toMatch(/^orbit-orbit-/);
-      expect(made.slug).not.toBe("orbit-orbit-sess-a");
+      expect(made.slug).toMatch(/^notebook-/);
+      expect(made.slug).not.toBe(`notebook-${SESSION_A}`);
       expect(made.history_id).toBe("h1");
       expect(fake.puts).not.toContain("page-old");
     });
@@ -301,7 +319,7 @@ describe("the Orbit worker", { timeout: 30_000 }, () => {
       expect(prompts[0]).toContain("no notebook page yet");
       expect(fake.pages.size).toBe(1);
       const [page] = [...fake.pages.values()];
-      expect(page.slug).toMatch(/^orbit-orbit-/);
+      expect(page.slug).toMatch(/^notebook-/);
       expect(page.history_id).toBe("h1");
       expect(page.content).toContain("sort by count");
       await vi.waitFor(() => expect(runEnded(posted)).toBe(true), { timeout: 10_000 });
@@ -331,24 +349,8 @@ describe("the Orbit worker", { timeout: 30_000 }, () => {
   });
 
   it("goes back to the conversation that was shown when a switch fails partway, and says so", async () => {
-    // The brand is read when each record store is made: fail that once, for the new conversation.
-    let failNext = false;
-    const flavor = {
-      get brand() {
-        if (failNext) {
-          failNext = false;
-          throw new Error("the record could not be made");
-        }
-        return undefined;
-      },
-    };
-    const { send, seen } = await worker(
-      [() => text("first answer"), () => text("still here")],
-      undefined,
-      undefined,
-      undefined,
-      flavor,
-    );
+    // The slug is read when each record store is made: fail that once, for the new conversation.
+    const { send, seen } = await worker([() => text("first answer"), () => text("still here")]);
     const snapshots = () =>
       seen("events").filter((m) => (m.events as Message[])[0]?.type === "snapshot");
     send({ type: "submit", text: "hello" });
@@ -369,7 +371,7 @@ describe("the Orbit worker", { timeout: 30_000 }, () => {
         ).toBe(true),
       { timeout: 10_000 },
     );
-    failNext = true;
+    recordFailure.next = true;
     send({ type: "reset" });
     await vi.waitFor(() => expect(seen("failed")).toHaveLength(1), { timeout: 10_000 });
     expect(seen("failed")[0].message).toContain("the record could not be made");

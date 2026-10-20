@@ -169,7 +169,9 @@ describe("a live run", () => {
 
   it("reports a background task that failed", () => {
     const { hooks, view: v } = view();
-    v.apply([{ type: "task_failed", kind: "olit.galaxy-watch", message: "boom" } as ChatEvent]);
+    v.apply([
+      { type: "task_failed", taskId: 7, kind: "olit.galaxy-watch", message: "boom" } as AgentEvent,
+    ]);
     expect(hooks.failed).toHaveBeenCalledWith("The olit.galaxy-watch task failed: boom");
   });
 });

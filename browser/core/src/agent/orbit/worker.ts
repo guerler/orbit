@@ -39,7 +39,7 @@ import { DEFAULT_BRAND, type Brand } from "../brand";
 import { Binding, FollowUps, heldBy } from "../documents";
 import { connectGalaxy, connectWeb, galaxyFetch } from "../galaxy";
 import { galaxyTools } from "../galaxy-extras";
-import { recordsOn, slugForSession, type RecordSummary } from "../records";
+import { recordsOn, slugForSession, titleForSession, type RecordSummary } from "../records";
 import type { SessionReason } from "../pi-host";
 import type { Submission } from "@earendil-works/pi-durable";
 import { processTools } from "../processes";
@@ -92,8 +92,6 @@ let conversation: Conversation | undefined;
 /** The launch waiting on the user to pick one of its history's records, or a new session. */
 let choosing: { placement: Placement; records: RecordSummary[]; unkept?: string } | undefined;
 
-/** Orbit's records under their own slug, apart from the ones the browser's earlier agent kept. */
-const orbitBrand = (brand: Brand): Brand => ({ ...brand, id: `${brand.id}-orbit` });
 let detach: (() => Promise<unknown>) | undefined;
 let held: Waiting;
 let readOnly = false;
@@ -204,8 +202,8 @@ async function installRecord(id: ConversationId) {
 async function recordFor(id: ConversationId) {
   const harness = runtime!.harness;
   const bound = await harness.snapshot(Binding, id, context);
-  const brand = flavor.brand ?? DEFAULT_BRAND;
-  const slug = slugForSession(bound?.sessionId ?? String(id), orbitBrand(brand));
+  const session = bound?.sessionId ?? String(id);
+  const slug = slugForSession(session);
   const historyId = readOnly ? undefined : bound?.historyId;
   // Known before anything tries, so the model is told rather than refused.
   const unavailable = readOnly
@@ -224,7 +222,7 @@ async function recordFor(id: ConversationId) {
       if (existing) return existing.id;
       return (
         await createPage({
-          title: `${brand.name} record`,
+          title: titleForSession(session),
           content: "",
           history_id: historyId,
           slug,
@@ -401,7 +399,7 @@ async function boot(request: OpenRequest, started: { generation: number; attempt
   // The core's own tools and the flavor's (Olit's visualizations), as the grant allows.
   const flavored = (flavor.tools?.() ?? []).filter((t) => granted(t, capabilities));
   const shellTools = [
-    ...[pythonTool(brand.name), ...processTools()].filter((t) => granted(t, capabilities)),
+    ...[pythonTool(), ...processTools()].filter((t) => granted(t, capabilities)),
     ...flavored,
   ];
   const callContext = async () => {
@@ -426,7 +424,6 @@ async function boot(request: OpenRequest, started: { generation: number; attempt
     extras: galaxyExtras(galaxyTools(), shell),
     shellTools: shellTools.map((t) => shellTool(t, shell)),
     layers: {
-      brandName: brand.name,
       // Every registered tool that isn't Galaxy's: Orbit's own, the core's and the flavor's.
       shellTools: () => {
         const galaxy = new Set(registeredGalaxyTools().map((t) => t.name));
@@ -437,7 +434,6 @@ async function boot(request: OpenRequest, started: { generation: number; attempt
       artifacts: () => (conversation ? shell.artifacts(conversation.id) : Promise.resolve([])),
     },
     flavorLayers: {
-      brandName: brand.name,
       annotators: flavor.annotators,
       promptSections: flavor.promptSections,
       datasetId: async () =>
@@ -518,7 +514,7 @@ async function boot(request: OpenRequest, started: { generation: number; attempt
   let recordsProblem: string | undefined;
   try {
     const historyId = request.placement.historyId;
-    records = historyId ? await recordsOn(runtime.galaxy, historyId, orbitBrand(brand)) : [];
+    records = historyId ? await recordsOn(runtime.galaxy, historyId) : [];
   } catch (e) {
     recordsProblem = String((e as Error)?.message ?? e);
   }

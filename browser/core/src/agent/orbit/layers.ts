@@ -33,8 +33,6 @@ export const GALAXY_UNAVAILABLE = galaxyUnavailableBlock({
 });
 
 export interface LayerHost {
-  /** The product name a misroute names the tool's owner by, e.g. "Olit". */
-  brandName: string;
   /** Every tool that isn't a Galaxy one, by name: what a Galaxy call is sent back to. */
   shellTools: () => ReadonlySet<string>;
   /** The non-Galaxy tools whose text arguments take {{artifact}} tokens: the flavor's. */
@@ -48,23 +46,20 @@ const PAGE_WRITES = new Set(["create_page", "update_page"]);
 const MAYBE_TOKEN = /\{\{\s*artifact/;
 const PAGE_TEXT = ["content", "section_content"];
 
-const article = (word: string) => (/^[aeiou]/i.test(word) ? "an" : "a");
-
 /** The refusal for a Galaxy call aimed at one of the shell's own tools, or undefined. */
 export function misrouted(
   input: Record<string, unknown>,
   own: ReadonlySet<string>,
-  name: string,
 ): string | undefined {
   const wanted = [input.tool_id, input.query].find(
     (v): v is string => typeof v === "string" && own.has(v.trim()),
   );
   if (!wanted) return undefined;
   if (wanted === input.tool_id) {
-    return `'${wanted}' is ${article(name)} ${name} tool, not a Galaxy tool. Call ${wanted} directly.`;
+    return `'${wanted}' is a built-in tool, not a Galaxy tool. Call ${wanted} directly.`;
   }
   return (
-    `'${wanted}' is ${article(name)} ${name} tool rather than a Galaxy tool, so the tool catalog does not ` +
+    `'${wanted}' is a built-in tool rather than a Galaxy tool, so the tool catalog does not ` +
     "hold it. It is already in your tool list if you need it."
   );
 }
@@ -78,7 +73,7 @@ export function registerBrowserLayers(api: ExtensionAPI, host: LayerHost): void 
     const input = event.input as Record<string, unknown>;
 
     if (galaxy.has(event.toolName)) {
-      const sentBack = misrouted(input, own, host.brandName);
+      const sentBack = misrouted(input, own);
       if (sentBack) return { block: true, reason: sentBack };
     }
 
@@ -106,9 +101,9 @@ export function registerBrowserLayers(api: ExtensionAPI, host: LayerHost): void 
   });
 }
 
+export const IDENTITY = "You are an AI assistant helping users work with Galaxy.";
+
 export interface FlavorLayerHost {
-  /** The section heading the flavor's prompt lines go under. */
-  brandName: string;
   annotators?: readonly Annotate[];
   promptSections?: AgentFlavor["promptSections"];
   /** The dataset the bound conversation was opened on. */
@@ -145,14 +140,12 @@ export function registerFlavorLayers(api: ExtensionAPI, host: FlavorLayerHost): 
     // stays a stable prefix ahead of Orbit's cached prompt.
     const unreachable = host.galaxyStatus?.() === GALAXY_UNREACHABLE;
     const before = [
-      `You are ${host.brandName}.`,
+      IDENTITY,
       ...(unreachable ? [GALAXY_UNAVAILABLE] : []),
       ...(sections?.afterIdentity ?? []),
     ];
     const after = [
-      ...(sections?.terminology?.length
-        ? [`## ${host.brandName} terms\n\n${sections.terminology.join("\n")}`]
-        : []),
+      ...(sections?.terminology?.length ? [`## Terms\n\n${sections.terminology.join("\n")}`] : []),
       ...(sections?.afterRouter ?? []),
     ];
     return {

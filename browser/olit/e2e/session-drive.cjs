@@ -27,7 +27,7 @@ function check(name, ok, detail) {
         }
         return false;
     };
-    const booted = () => wait(() => /olit ready|Restored this history/i.test(document.body.innerText), 60000);
+    const booted = () => wait(() => /Ready\.|Restored this history/.test(document.body.innerText), 60000);
     const idle = () => wait(() => !document.querySelector("#send-btn").classList.contains("hidden"), 60000);
 
     // The default scenario answers with a destructive call and opens the gate; this one just replies.
@@ -87,7 +87,7 @@ function check(name, ok, detail) {
     check("the notebook turn completed", await idle());
     const made = (await (await fetch(`${STUB}/__pages`)).json()).pages.filter((p) => p.history_id === "h-notebookdataset");
     check("the first write made one page on the history", made.length === 1, `${made.length} page(s)`);
-    check("it is this conversation's record page", /^olit-orbit-/.test(made[0]?.slug || ""), made[0]?.slug);
+    check("it is this conversation's record page", /^notebook-/.test(made[0]?.slug || ""), made[0]?.slug);
     check("the write landed there", String(made[0]?.content_editor || "").includes("the stub's plan"));
     const said = await page.evaluate(() => document.body.innerText);
     check("the write was not refused", !/Refused/.test(said));

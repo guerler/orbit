@@ -1,18 +1,20 @@
 /**
- * The records a brand keeps attached to a history: Galaxy pages named after the session that owns
- * each, so a session the browser no longer holds can be found again through its history.
+ * The records kept attached to a history: Galaxy pages named after the session that owns each, so
+ * a session the browser no longer holds can be found again through its history.
  */
 import { query, type Galaxy } from "./galaxy";
-import { DEFAULT_BRAND, type Brand } from "./brand";
 
 type Page = Record<string, any>;
 
-/** The slug of a session's record page: the brand's, then the session's id. */
-export const slugForSession = (sessionId: string, brand: Brand = DEFAULT_BRAND) =>
-  `${brand.id}-${sessionId}`;
+const SLUG_PREFIX = "notebook-";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+export const slugForSession = (sessionId: string) => `${SLUG_PREFIX}${sessionId}`;
+
+export const titleForSession = (sessionId: string) => `Notebook (${sessionId.slice(0, 8)})`;
 
 /**
- * A record of this brand's attached to a history: the session that owns it, found again through the
+ * A record attached to a history: the session that owns it, found again through the
  * history it was started on once the browser holds nothing of that session.
  */
 export interface RecordSummary {
@@ -23,19 +25,14 @@ export interface RecordSummary {
   updated: string;
 }
 
-/** The brand's records Galaxy keeps attached to `historyId`, most recently updated first. */
-export async function recordsOn(
-  galaxy: Galaxy,
-  historyId: string,
-  brand: Brand = DEFAULT_BRAND,
-): Promise<RecordSummary[]> {
-  const prefix = slugForSession("", brand);
+/** The records Galaxy keeps attached to `historyId`, most recently updated first. */
+export async function recordsOn(galaxy: Galaxy, historyId: string): Promise<RecordSummary[]> {
   const pages: unknown = await galaxy.get(`api/pages${query({ history_id: historyId })}`);
   return (Array.isArray(pages) ? (pages as Page[]) : [])
     .flatMap((page) => {
       const slug = typeof page.slug === "string" ? page.slug : "";
-      const session = slug.startsWith(prefix) ? slug.slice(prefix.length) || undefined : undefined;
-      return session && !page.deleted
+      const session = slug.startsWith(SLUG_PREFIX) ? slug.slice(SLUG_PREFIX.length) : "";
+      return UUID.test(session) && !page.deleted
         ? [
             {
               pageId: String(page.id),

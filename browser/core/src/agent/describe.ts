@@ -196,10 +196,7 @@ async function tools(flavor: AgentFlavor, brand: Brand) {
   // The shell's own tools carry their capability; the brain's are read when a read-only grant
   // still offers them.
   const shell = new Map<string, AgentTool>(
-    [pythonTool(brand.name), ...processTools(), ...(flavor.tools?.() ?? [])].map((t) => [
-      t.name,
-      t,
-    ]),
+    [pythonTool(), ...processTools(), ...(flavor.tools?.() ?? [])].map((t) => [t.name, t]),
   );
   const extras = new Set(galaxyTools().map((t) => t.name));
   const galaxy = new Set(full.galaxy);

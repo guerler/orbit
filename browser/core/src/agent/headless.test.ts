@@ -219,7 +219,9 @@ describe("a conversation without a page", { timeout: 30_000 }, () => {
     const { requests } = await turn([{ text: "ok" }], { history_id: "h1" });
     const sent = requests[0].messages as Array<{ role: string; content: string }>;
     expect(sent[0].role).toBe("system");
-    expect(sent[0].content.startsWith("You are Orbit.")).toBe(true);
+    expect(
+      sent[0].content.startsWith("You are an AI assistant helping users work with Galaxy."),
+    ).toBe(true);
     expect(JSON.stringify(sent.at(-2)!.content)).toContain('Pass `history_id=\\"h1\\"`');
     expect(sent.at(-1)).toEqual({ role: "user", content: "hi" });
   });
@@ -228,8 +230,8 @@ describe("a conversation without a page", { timeout: 30_000 }, () => {
 describe("a restart, as a browser with nothing stored does it", { timeout: 30_000 }, () => {
   const RECORD = {
     id: "p7",
-    slug: "orbit-orbit-sess-7",
-    title: "Orbit record",
+    slug: "notebook-7a1b2c3d-0000-4000-8000-000000000007",
+    title: "Notebook (7a1b2c3d)",
     create_time: "2026-10-01T09:00:00",
     update_time: "2026-10-02T09:00:00",
   };
@@ -254,7 +256,10 @@ describe("a restart, as a browser with nothing stored does it", { timeout: 30_00
   });
 
   it("offers the history's records and starts nothing until told which session this is", async () => {
-    const session = await launched([RECORD, { id: "p9", slug: "not-orbit", title: "Mine" }]);
+    const session = await launched([
+      RECORD,
+      { id: "p9", slug: "notebook-analysis", title: "Notebook analysis" },
+    ]);
     const offered = await session.restart();
     expect(offered.map((r) => r.pageId)).toEqual(["p7"]);
     // Nothing is shown while the user decides.
@@ -262,7 +267,7 @@ describe("a restart, as a browser with nothing stored does it", { timeout: 30_00
     await session.recover("p7");
     // The session's identity and record come back; its conversation does not.
     expect(await bound(session)).toMatchObject({
-      sessionId: "sess-7",
+      sessionId: "7a1b2c3d-0000-4000-8000-000000000007",
       pageId: "p7",
       historyId: "h1",
       startedAt: "2026-10-01T09:00:00",
@@ -279,7 +284,7 @@ describe("a restart, as a browser with nothing stored does it", { timeout: 30_00
     const session = await launched([RECORD]);
     await session.restart();
     await session.recover();
-    expect((await bound(session))?.sessionId).not.toBe("sess-7");
+    expect((await bound(session))?.sessionId).not.toBe("7a1b2c3d-0000-4000-8000-000000000007");
     expect((await bound(session))?.pageId).toBeUndefined();
   });
 });

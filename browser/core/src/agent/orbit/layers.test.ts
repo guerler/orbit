@@ -20,10 +20,10 @@ type Handler = (event: { toolName: string; input: Record<string, unknown> }) => 
 // The four misroutes Olit's tools can draw, in the browser's words; written out here, since the
 // core can't read a flavor's files.
 const MISROUTES = [
-  "'lineage_report' is an Olit tool, not a Galaxy tool. Call lineage_report directly.",
-  "'vega_dataset' is an Olit tool, not a Galaxy tool. Call vega_dataset directly.",
-  "'vega_dataset' is an Olit tool rather than a Galaxy tool, so the tool catalog does not hold it. It is already in your tool list if you need it.",
-  "'lineage_report' is an Olit tool rather than a Galaxy tool, so the tool catalog does not hold it. It is already in your tool list if you need it.",
+  "'lineage_report' is a built-in tool, not a Galaxy tool. Call lineage_report directly.",
+  "'vega_dataset' is a built-in tool, not a Galaxy tool. Call vega_dataset directly.",
+  "'vega_dataset' is a built-in tool rather than a Galaxy tool, so the tool catalog does not hold it. It is already in your tool list if you need it.",
+  "'lineage_report' is a built-in tool rather than a Galaxy tool, so the tool catalog does not hold it. It is already in your tool list if you need it.",
 ];
 
 // A kind a page can show, as a flavor registers one (Olit's vega, for instance).
@@ -39,7 +39,6 @@ const chart = {
 function layer(artifacts: Artifact[] = []) {
   let handler!: Handler;
   registerBrowserLayers({ on: (_event: string, h: Handler) => void (handler = h) } as never, {
-    brandName: "Olit",
     shellTools: () => new Set(["lineage_report", "vega_dataset", "run_python"]),
     artifacts: async () => artifacts,
   });
@@ -110,7 +109,6 @@ describe("the flavor layers", () => {
           void handlers.set(event, h),
       } as never,
       {
-        brandName: "Olit",
         annotators: [annotate],
         promptSections: ({ datasetId }) => ({
           afterIdentity: [`Opened on dataset ${datasetId}.`],
@@ -132,7 +130,7 @@ describe("the flavor layers", () => {
       systemPrompt: string;
     };
     expect(result.systemPrompt).toBe(
-      "You are Olit.\n\nOpened on dataset d1.\n\nORBIT\n\n## Olit terms\n\n- **visualization**: a Galaxy plugin that renders a dataset.",
+      "You are an AI assistant helping users work with Galaxy.\n\nOpened on dataset d1.\n\nORBIT\n\n## Terms\n\n- **visualization**: a Galaxy plugin that renders a dataset.",
     );
   });
 
