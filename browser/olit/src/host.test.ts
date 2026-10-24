@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { chatCommand, listenToGalaxy, tellHost } from "./host";
+import { chatCommand, listenToElement, tellHost } from "./host";
 
 const GALAXY = "https://galaxy.example";
 const later = () => new Promise((resolve) => setTimeout(resolve, 10));
@@ -49,32 +49,42 @@ describe("chatCommand", () => {
   });
 });
 
-describe("listenToGalaxy", () => {
-  const ask = { from: "galaxy", type: "ask", question: "Hi" };
-  const post = (source: unknown, origin = GALAXY) =>
-    window.dispatchEvent(
-      new MessageEvent("message", { data: ask, source: source as Window, origin }),
+describe("as an element in Galaxy's page", () => {
+  it("reports with an event on the element, carrying the message a frame would post", () => {
+    const element = document.createElement("div");
+    const posted = vi.spyOn(window, "postMessage").mockImplementation(() => {});
+    const reports: unknown[] = [];
+    element.addEventListener("galaxy-visualization", (e) =>
+      reports.push((e as CustomEvent).detail),
     );
-
-  it("takes commands only from the page that embeds it, at Galaxy's origin", async () => {
-    const parent = {};
-    Object.defineProperty(window, "parent", { value: parent, configurable: true });
-    const commands: unknown[] = [];
-    listenToGalaxy(`${GALAXY}/root/`, (command) => commands.push(command));
-    post(window);
-    post(parent, "https://elsewhere.example");
-    await later();
-    expect(commands).toEqual([]);
-    post(parent);
-    await later();
-    expect(commands).toEqual([{ type: "ask", question: "Hi" }]);
+    tellHost({ visualization_saved: false, visualization_config: { exchange_id: "c1" } }, element);
+    expect(reports).toEqual([
+      {
+        from: "galaxy-visualization",
+        visualization_saved: false,
+        visualization_config: { exchange_id: "c1" },
+      },
+    ]);
+    expect(posted).not.toHaveBeenCalled();
   });
 
-  it("takes no commands when it is not embedded", async () => {
+  it("takes commands from events on the element until it ends, and none from the window", async () => {
+    const element = document.createElement("div");
+    const ended = new AbortController();
     const commands: unknown[] = [];
-    listenToGalaxy(window.location.href, (command) => commands.push(command));
-    post(window, window.location.origin);
+    listenToElement({ element, signal: ended.signal }, (command) => commands.push(command));
+    window.postMessage({ from: "galaxy", type: "ask", question: "From the window" }, "*");
     await later();
-    expect(commands).toEqual([]);
+    element.dispatchEvent(
+      new CustomEvent("galaxy", { detail: { from: "galaxy", type: "ask", question: "Hi" } }),
+    );
+    element.dispatchEvent(
+      new CustomEvent("galaxy", { detail: { type: "ask", question: "Unmarked" } }),
+    );
+    ended.abort();
+    element.dispatchEvent(
+      new CustomEvent("galaxy", { detail: { from: "galaxy", type: "open", exchange_id: "c2" } }),
+    );
+    expect(commands).toEqual([{ type: "ask", question: "Hi" }]);
   });
 });

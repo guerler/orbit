@@ -250,47 +250,6 @@ const escapeAttr = (text) =>
 // opened on a dataset `{ dataset_id }` and nothing else: no history, and a title only for a
 // saved visualization. With `view=chat`, the plugin is mounted as the chat with `{ view: "chat" }`
 // plus `exchange_id` or `question`.
-/**
- * Host page that hosts the plugin as Galaxy AI's chat, as Galaxy's AiChatBrain does: one frame whose
- * Charts messages, posted to its own window at Galaxy's origin, are its reports, the first saying it is
- * ready; commands go into the frame at Galaxy's origin, in order, once it is. Counts the frame's workers
- * and page loads, and can send a command from another frame.
- */
-function galaxyAi(config) {
-    return [
-        "  const config = " + JSON.stringify(config) + ";",
-        "  const record = (window.__galaxyAi = { mounts: [config], reports: [], workers: 0 });",
-        "  const frame = document.getElementById('galaxy_visualization');",
-        "  const queue = [];",
-        "  let ready = false, active, unsaved;",
-        "  const deliver = () => { while (ready && queue.length) frame.contentWindow.postMessage({ from: 'galaxy', ...queue.shift() }, window.location.origin); };",
-        "  frame.contentWindow.addEventListener('message', (event) => {",
-        "    const m = event.data;",
-        "    if (m?.from !== 'galaxy-visualization' || event.origin !== window.location.origin) return;",
-        "    if (!ready) { ready = true; record.reports.push({ type: 'ready' }); }",
-        "    if (typeof m.visualization_saved === 'boolean' && !m.visualization_saved !== unsaved) {",
-        "      unsaved = !m.visualization_saved;",
-        "      record.reports.push({ type: 'unsaved', value: unsaved });",
-        "    }",
-        "    const id = m.visualization_config?.exchange_id;",
-        "    if (id !== undefined && id !== active) { active = id; record.reports.push({ type: 'active', exchange_id: id }); }",
-        "    deliver();",
-        "  });",
-        "  window.__command = (command) => { queue.push(command); deliver(); };",
-        "  window.__foreign = (command) => {",
-        "    const other = document.body.appendChild(document.createElement('iframe'));",
-        "    other.style.display = 'none';",
-        "    const message = { from: 'galaxy', ...command };",
-        "    other.contentWindow.Function('target', 'message', \"target.postMessage(message, '*');\")(frame.contentWindow, message);",
-        "  };",
-        "  const view = frame.contentWindow;",
-        "  const Worker = view.Worker;",
-        "  view.Worker = function (...args) { record.workers++; return new Worker(...args); };",
-        "  view.__page = 'first';",
-        "  fill(frame.contentDocument, config);",
-    ];
-}
-
 function hostPage(url) {
     const params = new URL(url, "http://127.0.0.1:8099").searchParams;
     const datasetId = params.get("dataset_id");
@@ -319,6 +278,63 @@ function hostPage(url) {
             ? { visualization_id: saved.id, visualization_title: saved.title }
             : {}),
     };
+    if (params.get("element")) {
+        const mount = [
+            "(async () => {",
+            "  const plugin = await (await fetch('/api/plugins/olit')).json();",
+            "  const attr = plugin.entry_point.attr;",
+            "  const record = (window.__element = { reports: [], workers: 0, terminated: 0 });",
+            "  const NativeWorker = window.Worker;",
+            "  window.Worker = function (...args) {",
+            "    const worker = new NativeWorker(...args);",
+            "    const terminate = worker.terminate.bind(worker);",
+            "    record.workers++;",
+            "    worker.terminate = () => { record.terminated++; terminate(); };",
+            "    return worker;",
+            "  };",
+            "  await import(`${plugin.href}/${attr.src}`);",
+            // As Galaxy's AiChatBrain does: commands wait for the first report, then each goes at
+            // once, inside the report that made the chat ready.
+            `  const galaxyAi = (window.__galaxyAi = { mounts: [${JSON.stringify(incoming.visualization_config)}], reports: [], get workers() { return record.workers; } });`,
+            "  const queue = [];",
+            "  let ready = false, active, unsaved;",
+            "  const deliver = () => { const element = document.querySelector(attr.webcomponent); while (ready && element && queue.length) element.dispatchEvent(new CustomEvent('galaxy', { detail: { from: 'galaxy', ...queue.shift() } })); };",
+            "  const report = (m) => {",
+            "    record.reports.push(m);",
+            "    if (!ready) { ready = true; galaxyAi.reports.push({ type: 'ready' }); }",
+            "    if (typeof m.visualization_saved === 'boolean' && !m.visualization_saved !== unsaved) { unsaved = !m.visualization_saved; galaxyAi.reports.push({ type: 'unsaved', value: unsaved }); }",
+            "    const id = m.visualization_config?.exchange_id;",
+            "    if (id !== undefined && id !== active) { active = id; galaxyAi.reports.push({ type: 'active', exchange_id: id }); }",
+            "    deliver();",
+            "  };",
+            "  window.__create = (config) => {",
+            "    const element = document.createElement(attr.webcomponent);",
+            "    element.style.cssText = 'display:block;height:100%';",
+            "    element.setAttribute('data-incoming', JSON.stringify({ root: window.location.origin + '/', visualization_config: config, visualization_plugin: plugin }));",
+            "    element.addEventListener('galaxy-visualization', (event) => report(event.detail));",
+            "    return element;",
+            "  };",
+            "  window.__command = (command) => { queue.push(command); deliver(); };",
+            // A command posted to the page by another frame, which the element does not take.
+            "  window.__foreign = (command) => {",
+            "    const other = document.body.appendChild(document.createElement('iframe'));",
+            "    other.style.display = 'none';",
+            "    other.contentWindow.Function('target', 'message', \"target.postMessage(message, '*');\")(window, { from: 'galaxy', ...command });",
+            "    other.remove();",
+            "  };",
+            "  window.__page = 'first';",
+            `  document.getElementById('slot-a').appendChild(window.__create(${JSON.stringify(incoming.visualization_config)}));`,
+            "})();",
+        ].join("\n");
+        return [
+            "<!doctype html>",
+            '<html lang="en"><head><meta charset="UTF-8" /></head><body style="margin:0">',
+            '<div id="app">Galaxy\'s own app</div>',
+            '<div style="display:flex;height:90vh"><div id="slot-a" style="flex:1"></div><div id="slot-b" style="flex:1"></div></div>',
+            `<script>${mount}<\/script>`,
+            "</body></html>",
+        ].join("\n");
+    }
     if (params.get("frame")) {
         // As Galaxy's VisualizationFrame.vue mounts a plugin: it asks the plugin API for the
         // entry point, then fills an iframe without a src, whose location stays about:blank.
@@ -342,9 +358,7 @@ function hostPage(url) {
             "      doc.head.appendChild(link);",
             "    }",
             "  };",
-            ...(asChat
-                ? galaxyAi(incoming.visualization_config)
-                : [`  fill(document.getElementById('galaxy_visualization').contentDocument, ${JSON.stringify(incoming.visualization_config)});`]),
+            `  fill(document.getElementById('galaxy_visualization').contentDocument, ${JSON.stringify(incoming.visualization_config)});`,
             "})();",
         ].join("\n");
         return [
