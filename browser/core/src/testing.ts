@@ -23,4 +23,4 @@ export {
 export { translate, watchChat, type ChatEvent } from "./agent/events";
 export { usageTotals } from "./agent/saved";
 export { claim, Outcome, rendered } from "./agent/tool";
-export { ChatView } from "./transcript";
+export { ChatView } from "./session/transcript";
