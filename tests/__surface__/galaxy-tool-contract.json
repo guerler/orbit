@@ -62,7 +62,6 @@
     "get_visualization_options",
     "gtn_fetch",
     "gtn_search",
-    "lineage_report",
     "list_visualizations",
     "notebook_resume",
     "organize_datasets",
