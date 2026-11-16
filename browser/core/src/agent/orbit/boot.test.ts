@@ -75,13 +75,12 @@ describe("the Orbit worker's boot", () => {
         "download_dataset",
         "recommend_biocontainer",
         "run_python",
-        "lineage_report",
         "organize_datasets",
       ]),
     );
     const read = await boot(["llm", "local", "read"], true);
     expect(read.host.tools).toEqual(
-      expect.arrayContaining(["recommend_biocontainer", "run_python", "lineage_report"]),
+      expect.arrayContaining(["recommend_biocontainer", "run_python"]),
     );
     expect(read.host.tools).not.toContain("organize_datasets");
     const noPython = await boot(["llm", "read", "write"], true);

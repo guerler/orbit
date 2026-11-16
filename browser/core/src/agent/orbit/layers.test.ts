@@ -20,10 +20,10 @@ type Handler = (event: { toolName: string; input: Record<string, unknown> }) => 
 // The four misroutes Olit's tools can draw, in the browser's words; written out here, since the
 // core can't read a flavor's files.
 const MISROUTES = [
-  "'lineage_report' is a built-in tool, not a Galaxy tool. Call lineage_report directly.",
+  "'organize_datasets' is a built-in tool, not a Galaxy tool. Call organize_datasets directly.",
   "'vega_dataset' is a built-in tool, not a Galaxy tool. Call vega_dataset directly.",
   "'vega_dataset' is a built-in tool rather than a Galaxy tool, so the tool catalog does not hold it. It is already in your tool list if you need it.",
-  "'lineage_report' is a built-in tool rather than a Galaxy tool, so the tool catalog does not hold it. It is already in your tool list if you need it.",
+  "'organize_datasets' is a built-in tool rather than a Galaxy tool, so the tool catalog does not hold it. It is already in your tool list if you need it.",
 ];
 
 // A kind a page can show, as a flavor registers one (Olit's vega, for instance).
@@ -39,7 +39,7 @@ const chart = {
 function layer(artifacts: Artifact[] = []) {
   let handler!: Handler;
   registerBrowserLayers({ on: (_event: string, h: Handler) => void (handler = h) } as never, {
-    shellTools: () => new Set(["lineage_report", "vega_dataset", "run_python"]),
+    shellTools: () => new Set(["organize_datasets", "vega_dataset", "run_python"]),
     artifacts: async () => artifacts,
   });
   return (toolName: string, input: Record<string, unknown>) =>
@@ -57,10 +57,10 @@ describe("the browser layers", () => {
   it("send a Galaxy call aimed at a shell tool back to it, in the browser brain's words", async () => {
     const call = layer();
     const reasons = [
-      await call("run_tool", { history_id: "h1", tool_id: "lineage_report", inputs: {} }),
+      await call("run_tool", { history_id: "h1", tool_id: "organize_datasets", inputs: {} }),
       await call("run_tool", { history_id: "h1", tool_id: "vega_dataset", inputs: {} }),
       await call("search_tools_by_name", { query: "vega_dataset" }),
-      await call("search_tools_by_name", { query: "lineage_report" }),
+      await call("search_tools_by_name", { query: "organize_datasets" }),
     ].map((r) => r?.reason);
     expect(reasons).toEqual(MISROUTES);
     // A real Galaxy tool passes.
@@ -96,7 +96,7 @@ describe("the browser layers", () => {
 
   it("leave Orbit's own tools alone", async () => {
     const call = layer();
-    expect(await call("galaxy_job_record", { tool_id: "lineage_report" })).toBeUndefined();
+    expect(await call("galaxy_job_record", { tool_id: "organize_datasets" })).toBeUndefined();
   });
 });
 

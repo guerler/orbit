@@ -7,7 +7,7 @@
  *   or one naming nothing, refuses the call with the sentence the browser has always used.
  * - A page write that still holds an embed the model made up (an image link to a chart, say) is
  *   refused: Galaxy would render it as text.
- * - A Galaxy call aimed at one of the shell's own tools (run_tool with tool_id "lineage_report",
+ * - A Galaxy call aimed at one of the shell's own tools (run_tool with tool_id "organize_datasets",
  *   a catalog search for it) is sent back to that tool. Orbit has no rule for this: Galaxy just
  *   answers "not found", and the model goes looking for a Galaxy tool that was never there.
  *
