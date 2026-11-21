@@ -18,7 +18,14 @@ import { galaxyOutputStore } from "../../../../../extensions/orbit/galaxy-output
 import { GALAXY_SPILL_BYTES } from "../../../../../extensions/orbit/galaxy-tool-wrap";
 import { pythonTool } from "../python";
 import { Outcome, type AgentTool, type Artifact } from "../tool";
-import { adaptTool, galaxyExtras, granted, shellTool, type ShellToolHost } from "./adapter";
+import {
+  adaptTool,
+  galaxyExtras,
+  granted,
+  SHELL_SPILL_CHARS,
+  shellTool,
+  type ShellToolHost,
+} from "./adapter";
 
 const conv = (n: number) => n as unknown as ConversationId;
 
@@ -218,12 +225,22 @@ describe("run_python's output", () => {
     expect(textOf(result)).toContain("was cut");
   });
 
-  it("leaves the other shell tools' text as they wrote it", async () => {
-    const big = { rows: Array.from({ length: 3000 }, (_, i) => ({ i, name: `dataset ${i}` })) };
-    const tool = shellTool({ ...echo, name: "organize_datasets", run: async () => big }, host().h);
+  it("leaves the other shell tools' text as they wrote it, up to the shell's spill size", async () => {
+    const big = { rows: Array.from({ length: 1000 }, (_, i) => ({ i, name: `dataset ${i}` })) };
+    const tool = shellTool({ ...echo, name: "vega_dataset", run: async () => big }, host().h);
     const text = textOf(await run(tool));
     expect(bytes(text)).toBeGreaterThan(GALAXY_SPILL_BYTES);
+    expect(text.length).toBeLessThanOrEqual(SHELL_SPILL_CHARS);
     expect(JSON.parse(text)).toEqual({ data: big });
+  });
+
+  it("spills a shell tool's answer past the shell's spill size, saved whole", async () => {
+    const big = { rows: Array.from({ length: 3000 }, (_, i) => ({ i, name: `dataset ${i}` })) };
+    const tool = shellTool({ ...echo, name: "vega_dataset", run: async () => big }, host().h);
+    const text = textOf(await run(tool));
+    expect(text.length).toBeLessThan(SHELL_SPILL_CHARS);
+    const outputId = /"outputId":"([^"]+)"/.exec(text)?.[1];
+    expect(JSON.parse(galaxyOutputStore().get(outputId!)!)).toEqual({ data: big });
   });
 
   it("leaves an extra's large answer to Orbit's spill, saved whole", async () => {

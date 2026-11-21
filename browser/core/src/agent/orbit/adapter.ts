@@ -11,6 +11,8 @@
 import type { ConversationId } from "@earendil-works/pi-durable";
 
 import type { GalaxyExtra } from "../../../../../extensions/orbit/galaxy-ops-tools";
+import { spillPreview } from "../../../../../extensions/orbit/galaxy-output";
+import { galaxyOutputStore } from "../../../../../extensions/orbit/galaxy-output-store";
 import {
   GALAXY_SPILL_BYTES,
   wrapGalaxyTool,
@@ -125,20 +127,43 @@ function capped(tool: string, text: string, maxBytes: number): string {
   );
 }
 
-/** A shell tool as registered beside the brain's: adapted, and raw output capped. */
+export const SHELL_SPILL_CHARS = 50_000;
+
+type ShellResult = Awaited<ReturnType<GalaxyTool["execute"]>>;
+
+function cut(tool: string, result: ShellResult): ShellResult {
+  return {
+    ...result,
+    content: result.content.map((c) =>
+      c.type === "text" ? { ...c, text: capped(tool, c.text, GALAXY_SPILL_BYTES) } : c,
+    ),
+  };
+}
+
+function spilled(tool: string, result: ShellResult): ShellResult {
+  const text = result.content.flatMap((c) => (c.type === "text" ? [c.text] : [])).join("\n");
+  let kept = result;
+  if (text.length > SHELL_SPILL_CHARS) {
+    const outputId = galaxyOutputStore().put(text, tool);
+    kept = {
+      ...result,
+      content: [
+        ...result.content.filter((c) => c.type !== "text"),
+        { type: "text", text: spillPreview(text, outputId, result.isError === true) },
+      ],
+    };
+  }
+  return kept;
+}
+
+/** A shell tool as registered beside the brain's: adapted, raw output cut, large JSON spilled. */
 export function shellTool(tool: AgentTool, host: ShellToolHost): GalaxyTool {
   const adapted = adaptTool(tool, host);
-  if (!RAW_OUTPUT.has(tool.name)) return adapted;
   return {
     ...adapted,
     async execute(...args: Parameters<GalaxyTool["execute"]>) {
       const result = await adapted.execute(...args);
-      return {
-        ...result,
-        content: result.content.map((c) =>
-          c.type === "text" ? { ...c, text: capped(tool.name, c.text, GALAXY_SPILL_BYTES) } : c,
-        ),
-      };
+      return RAW_OUTPUT.has(tool.name) ? cut(tool.name, result) : spilled(tool.name, result);
     },
   };
 }
