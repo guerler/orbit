@@ -236,6 +236,8 @@ export interface PiHostOptions {
    * let go. Not for a message the brain sends on its own (auto-resume, a lifecycle follow-up).
    */
   beforeCommandInput?: (conversationId: ConversationId) => void | Promise<void>;
+  /** Tools left out by name; sealing refuses a name nothing registered. */
+  withhold?: readonly string[];
   /** sessionManager.getSessionId(); the conversation id by default. */
   sessionId?: () => string;
   phase?: () => HostPhase;
@@ -963,7 +965,9 @@ export function createPiHost(options: PiHostOptions): PiHost {
   // ── registrations ──────────────────────────────────────────────────────────────────────────
 
   /** The tools declared to the model: every registration but the hidden ones, which pi keeps unreachable. */
-  const declared = () => [...tools.values()].filter((t) => t.exposure !== "hidden");
+  const withheld = new Set(options.withhold ?? []);
+  const declared = () =>
+    [...tools.values()].filter((t) => t.exposure !== "hidden" && !withheld.has(t.name));
 
   function wrap(def: AnyTool): ToolRegistration {
     // A call a reload interrupts reruns on recovery only when its tool says it changes nothing:
@@ -1407,6 +1411,8 @@ export function createPiHost(options: PiHostOptions): PiHost {
 
   function seal(): Extension {
     sealed = true;
+    const unknown = [...withheld].filter((name) => !tools.has(name));
+    if (unknown.length) throw new Error(`cannot withhold unknown tools: ${unknown.join(", ")}`);
     for (const [event, list] of handlers) {
       if (!(EMITTED_EVENTS as readonly string[]).includes(event) && list.length) {
         note({ kind: "silent", event, handlers: list.length });

@@ -81,7 +81,12 @@ export interface OrbitBootOptions {
   pollWake?: () => void;
   host?: Pick<
     PiHostOptions,
-    "models" | "beforeStart" | "onLateCompletion" | "afterExecute" | "beforeCommandInput"
+    | "models"
+    | "beforeStart"
+    | "onLateCompletion"
+    | "afterExecute"
+    | "beforeCommandInput"
+    | "withhold"
   >;
 }
 

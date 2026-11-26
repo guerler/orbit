@@ -353,5 +353,6 @@ export async function describe(layout: DescribeLayout, flavor: AgentFlavor) {
     ),
     // The record is a Galaxy page made on its first write; there is no tool to open it.
     record: { starter: "", resume_tool: null },
+    session_config: { withhold_tools: "names of tools the session leaves out" },
   };
 }

@@ -475,6 +475,7 @@ async function boot(request: OpenRequest, started: { generation: number; attempt
     },
     host: {
       models: { getModel: (provider, id) => runtime?.models?.getModel(provider, id) },
+      withhold: request.config.withhold_tools ?? [],
       // A submission makes sure its conversation has a watch, in the call's own commit.
       afterExecute: async (name, result, api, id) => {
         if (!isSubmissionTool(name) || result.isError) return;

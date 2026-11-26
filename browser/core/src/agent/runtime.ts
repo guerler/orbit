@@ -88,6 +88,8 @@ export interface RuntimeConfig extends LlmConfig {
   max_steps?: number;
   /** How often the Orbit brain's watch polls Galaxy at first; tests and drives shorten it. */
   poll_ms?: number;
+  /** Tools a session leaves out, by name, as an evaluation without them needs. */
+  withhold_tools?: string[];
 }
 
 export interface RuntimeOptions {

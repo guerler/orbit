@@ -131,8 +131,6 @@ describe("a conversation without a page", { timeout: 30_000 }, () => {
   it("stops a Galaxy request in flight when the conversation is stopped", async () => {
     let aborted = false;
     const requests: unknown[] = [];
-    // A real fetch keeps its request alive; Node links a request's signal to its source only weakly.
-    const inFlight: Request[] = [];
     vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
       const request = input instanceof Request ? input : new Request(String(input), init);
       const url = new URL(request.url);
@@ -141,7 +139,6 @@ describe("a conversation without a page", { timeout: 30_000 }, () => {
         return sse({ calls: [{ name: "get_history_details", args: { history_id: "f2c1" } }] });
       }
       if (url.pathname.endsWith("api/histories/f2c1")) {
-        inFlight.push(request);
         return new Promise((_resolve, reject) =>
           request.signal.addEventListener("abort", () => {
             aborted = true;
@@ -227,6 +224,28 @@ describe("a conversation without a page", { timeout: 30_000 }, () => {
     ).toBe(true);
     expect(JSON.stringify(sent.at(-2)!.content)).toContain('Pass `history_id=\\"h1\\"`');
     expect(sent.at(-1)).toEqual({ role: "user", content: "hi" });
+  });
+});
+
+describe("a session's tools", { timeout: 30_000 }, () => {
+  it("leaves out the tools a session withholds by name", async () => {
+    const { requests } = await turn([{ text: "ok" }], { withhold_tools: ["build_collection"] });
+    const names = requests[0].tools.map((t: { function: { name: string } }) => t.function.name);
+    expect(names).toContain("create_history");
+    expect(names).not.toContain("build_collection");
+  });
+
+  it("offers build_collection when nothing is withheld", async () => {
+    const { requests } = await turn([{ text: "ok" }]);
+    const names = requests[0].tools.map((t: { function: { name: string } }) => t.function.name);
+    expect(names).toContain("build_collection");
+  });
+
+  it("refuses to withhold a tool it does not have", async () => {
+    server([{ text: "ok" }]);
+    await expect(open({ withhold_tools: ["no_such_tool"] })).rejects.toThrow(
+      "cannot withhold unknown tools: no_such_tool",
+    );
   });
 });
 
