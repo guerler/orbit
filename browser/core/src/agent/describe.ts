@@ -12,7 +12,7 @@ import { MAX_AUTO_FOLLOW_UPS } from "./documents";
 import { galaxyTools } from "./galaxy-extras";
 import { Headless } from "./headless";
 import { connect, keyVariable } from "./model";
-import { processTools } from "./processes";
+import { LOCAL_OPERATIONS } from "./operations";
 import { pythonTool } from "./python";
 import { LOOP, MAX_TURNS } from "./runtime";
 import { defaultEndpoint, PROVIDERS, resolve } from "./providers";
@@ -196,14 +196,20 @@ async function tools(flavor: AgentFlavor, brand: Brand) {
   // The shell's own tools carry their capability; the brain's are read when a read-only grant
   // still offers them.
   const shell = new Map<string, AgentTool>(
-    [pythonTool(), ...processTools(), ...(flavor.tools?.() ?? [])].map((t) => [t.name, t]),
+    [pythonTool(), ...(flavor.tools?.() ?? [])].map((t) => [t.name, t]),
   );
-  const extras = new Set(galaxyTools().map((t) => t.name));
+  const extras = new Set([
+    ...galaxyTools().map((t) => t.name),
+    ...LOCAL_OPERATIONS.map((op) => op.name),
+  ]);
   const galaxy = new Set(full.galaxy);
   // Schema 1 keeps every key the agents repo reads: an operation's declared result shape, or null
   // (galaxy-ops 0.3.1 declares none).
   const declared = new Map(
-    allOperations.map((op) => [op.name, (op as { result?: unknown }).result ?? null]),
+    [...allOperations, ...LOCAL_OPERATIONS].map((op) => [
+      op.name,
+      (op as { result?: unknown }).result ?? null,
+    ]),
   );
   const out: Record<string, unknown> = {};
   for (const { function: tool } of full.tools) {

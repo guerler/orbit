@@ -55,6 +55,7 @@
     "upload_file_from_url"
   ],
   "browserOnly": [
+    "build_collection",
     "ena_runs",
     "galaxy_invocation_check_all",
     "galaxy_invocation_check_one",
@@ -68,10 +69,8 @@
     "gtn_search",
     "lesson_propose",
     "lessons_search",
-    "lineage_report",
     "list_visualizations",
     "loom_propose",
-    "organize_datasets",
     "run_python",
     "save_visualization",
     "show_visualization",

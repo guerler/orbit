@@ -18,6 +18,10 @@ import {
 } from "@earendil-works/pi-durable";
 
 import { registeredGalaxyTools } from "../../../../../extensions/orbit/galaxy-tool-source";
+import {
+  toolFromOperation,
+  type GalaxyExtra,
+} from "../../../../../extensions/orbit/galaxy-ops-tools";
 import { createPage, listHistoryPages } from "../../../../../extensions/orbit/galaxy-pages-api";
 import { pollGalaxyNow } from "../../../../../extensions/orbit/galaxy-poller";
 import { galaxyBackgroundIdle } from "../../../../../extensions/orbit/galaxy-reconcile";
@@ -42,7 +46,7 @@ import { galaxyTools } from "../galaxy-extras";
 import { recordsOn, slugForSession, titleForSession, type RecordSummary } from "../records";
 import type { SessionReason } from "../pi-host";
 import type { Submission } from "@earendil-works/pi-durable";
-import { processTools } from "../processes";
+import { LOCAL_OPERATIONS } from "../operations";
 import { pythonTool } from "../python";
 import { watchChat } from "../events";
 import { artifactsIn, context, Runtime, type Placement } from "../runtime";
@@ -398,10 +402,7 @@ async function boot(request: OpenRequest, started: { generation: number; attempt
   };
   // The core's own tools and the flavor's (Olit's visualizations), as the grant allows.
   const flavored = (flavor.tools?.() ?? []).filter((t) => granted(t, capabilities));
-  const shellTools = [
-    ...[pythonTool(), ...processTools()].filter((t) => granted(t, capabilities)),
-    ...flavored,
-  ];
+  const shellTools = [...[pythonTool()].filter((t) => granted(t, capabilities)), ...flavored];
   const callContext = async () => {
     const id = conversation?.id;
     const prior = id ? await shell.artifacts(id) : [];
@@ -421,13 +422,19 @@ async function boot(request: OpenRequest, started: { generation: number; attempt
     },
     ledger,
     // The grant filters these with every other Galaxy tool (upload_file is a writer).
-    extras: galaxyExtras(galaxyTools(), shell),
+    extras: [
+      ...galaxyExtras(galaxyTools(), shell),
+      ...LOCAL_OPERATIONS.map((op) => toolFromOperation(op) as GalaxyExtra),
+    ],
     shellTools: shellTools.map((t) => shellTool(t, shell)),
     layers: {
       // Every registered tool that isn't Galaxy's: Orbit's own, the core's and the flavor's.
       shellTools: () => {
         const galaxy = new Set(registeredGalaxyTools().map((t) => t.name));
-        return new Set(orbit!.host.tools.filter((name) => !galaxy.has(name)));
+        return new Set([
+          ...orbit!.host.tools.filter((name) => !galaxy.has(name)),
+          ...LOCAL_OPERATIONS.map((op) => op.name),
+        ]);
       },
       // As in the browser brain, only the flavor's tools place artifacts besides Galaxy's.
       placing: () => new Set(flavored.map((t) => t.name)),

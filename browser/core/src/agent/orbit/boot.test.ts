@@ -29,16 +29,20 @@ async function shellPieces(capabilities: string[]) {
   const { adaptTool, galaxyExtras, granted } = await import("./adapter");
   const { galaxyTools } = await import("../galaxy-extras");
   const { pythonTool } = await import("../python");
-  const { processTools } = await import("../processes");
+  const { LOCAL_OPERATIONS } = await import("../operations");
+  const { toolFromOperation } = await import("../../../../../extensions/orbit/galaxy-ops-tools");
   const host = {
     clients: () => ({}) as never,
     conversation: () => undefined,
     artifacts: async () => [],
   };
-  const tools = [pythonTool(), ...processTools()].filter((t) => granted(t, capabilities));
+  const tools = [pythonTool()].filter((t) => granted(t, capabilities));
   return {
     // Under Node the full galaxy-ops entry loads, which has download_dataset of its own.
-    extras: galaxyExtras(galaxyTools(), host),
+    extras: [
+      ...galaxyExtras(galaxyTools(), host),
+      ...LOCAL_OPERATIONS.map((op) => toolFromOperation(op) as never),
+    ],
     shellTools: tools.map((t) => adaptTool(t, host)),
     layers: { shellTools: () => new Set<string>(), artifacts: async () => [] },
   };
@@ -75,14 +79,14 @@ describe("the Orbit worker's boot", () => {
         "download_dataset",
         "recommend_biocontainer",
         "run_python",
-        "organize_datasets",
+        "build_collection",
       ]),
     );
     const read = await boot(["llm", "local", "read"], true);
     expect(read.host.tools).toEqual(
       expect.arrayContaining(["recommend_biocontainer", "run_python"]),
     );
-    expect(read.host.tools).not.toContain("organize_datasets");
+    expect(read.host.tools).not.toContain("build_collection");
     const noPython = await boot(["llm", "read", "write"], true);
     expect(noPython.host.tools).not.toContain("run_python");
   });

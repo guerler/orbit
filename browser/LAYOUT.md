@@ -68,7 +68,8 @@ core/                     @galaxyproject/orbit-browser, TypeScript source behind
                               upload_file and recommend_biocontainer
     tables.ts                 Galaxy's tabular, csv and tsv: header, column names and types
     python.ts python-realm.js python-node.ts   `run_python` and the realm Pyodide runs in
-    processes/                deterministic procedures (organize_datasets)
+    processes/                deterministic procedures (lineage_report, organize_datasets)
+    operations/               galaxy-ops operations developed locally (build_collection)
     describe.ts               what the agent publishes about itself, for an outside evaluator
 
 olit/                     @galaxyproject/olit: files ["static"]
