@@ -1,40 +1,34 @@
 import type { Message } from "@earendil-works/pi-ai";
 import type { EntryRecord } from "@earendil-works/pi-durable";
 import { artifactsOf, fenced, toPage, type Artifact } from "../artifacts/kinds";
+import type { Brand } from "../agent/brand";
 import type { SessionDocument } from "../agent/saved";
-
-const said = (message: Message): string => {
-  if (typeof message.content === "string") return message.content;
-  return message.content
-    .filter((c) => c.type === "text")
-    .map((c) => (c as { text: string }).text)
-    .join("");
-};
+import { answerOf, questionOf } from "./turns";
 
 const artifactText = (artifact: Artifact): string =>
   `### ${artifact.title || artifact.kind}\n\n` +
   (toPage(artifact) ?? fenced("json", JSON.stringify(artifact, null, 2)));
 
-/** The conversation as Markdown: each question, each answer and each artifact, in order. */
-export function conversationMarkdown(saved: SessionDocument): string {
+/** The conversation as Markdown: each question, then its response with answers and artifacts. */
+export function conversationMarkdown(saved: SessionDocument, brand: Brand): string {
   const parts = [`# ${saved.session.title.trim() || "Conversation"}`];
+  let responding = false;
+  const respond = (text: string) => {
+    if (!responding) parts.push("## Response");
+    responding = true;
+    parts.push(text);
+  };
   for (const entry of saved.entries as EntryRecord[]) {
     for (const message of (entry.model ?? []) as Message[]) {
-      const text = said(message).trim();
-      if (message.role === "user" && text) {
-        parts.push(`## Question\n\n${text}`);
-      } else if (message.role === "assistant" && text) {
-        parts.push(text);
-      } else if (
-        message.role === "toolResult" &&
-        message.toolName === "finish" &&
-        !message.isError &&
-        text
-      ) {
-        parts.push(text);
+      const question = questionOf(message, brand);
+      const answer = answerOf(message);
+      if (question) {
+        parts.push(`## Question\n\n${question}`);
+        responding = false;
       }
+      if (answer) respond(answer);
     }
-    parts.push(...artifactsOf([entry]).map(artifactText));
+    artifactsOf([entry]).map(artifactText).forEach(respond);
   }
   return parts.join("\n\n") + "\n";
 }
