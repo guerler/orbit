@@ -44,6 +44,8 @@ export type WorkerMessage =
       recordsProblem?: string;
       /** The newest save holding the conversation shown, keyed as the page keys saves. */
       savedAs?: string;
+      /** Why the saved conversation asked for could not be opened, so a new one was. */
+      savedProblem?: string;
     }
   /** No session kept here, but the launch history has records of this brand to choose from. */
   | { type: "recoverable"; records: RecordSummary[] }
