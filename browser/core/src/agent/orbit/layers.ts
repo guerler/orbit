@@ -103,6 +103,44 @@ export function registerBrowserLayers(api: ExtensionAPI, host: LayerHost): void 
 
 export const IDENTITY = "You are an AI assistant helping users work with Galaxy.";
 
+export function publishHeadline(input: Record<string, unknown>): string | undefined {
+  let headline: string | undefined;
+  if (input.published === true) {
+    const suffix = typeof input.history_id === "string" ? ` (${input.history_id})` : "";
+    const deleting =
+      `Mark the entire history${suffix} as deleted — not just specific datasets. ` +
+      "Recoverable via Undelete on most Galaxy servers, but it affects the whole history.";
+    const publishing = `Publish the entire history${suffix}: anyone can then see it and every dataset in it.`;
+    headline = [input.deleted === true && deleting, publishing].filter(Boolean).join(" ");
+  }
+  return headline;
+}
+
+export function registerPublishGate(api: ExtensionAPI): void {
+  api.on("tool_call", async (event, ctx) => {
+    let decision: { block: true; reason: string } | undefined;
+    const headline =
+      event.toolName === "update_history"
+        ? publishHeadline(event.input as Record<string, unknown>)
+        : undefined;
+    if (headline && !ctx.hasUI) {
+      decision = { block: true, reason: `${headline} (denied: no interactive session to approve)` };
+    } else if (headline) {
+      const proceed = await ctx.ui.confirm(
+        "Confirm publishing a Galaxy history",
+        `${ctx.model?.id ?? "The model"} wants to: ${headline}\n\nContinue?`,
+        { signal: ctx.signal },
+      );
+      if (ctx.signal?.aborted) {
+        decision = { block: true, reason: "History not published: the turn was interrupted." };
+      } else if (!proceed) {
+        decision = { block: true, reason: "Publishing the history cancelled by user." };
+      }
+    }
+    return decision;
+  });
+}
+
 export interface FlavorLayerHost {
   annotators?: readonly Annotate[];
   promptSections?: AgentFlavor["promptSections"];

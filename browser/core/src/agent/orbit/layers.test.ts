@@ -13,7 +13,12 @@ import {
 } from "../../../../../extensions/orbit/galaxy-tool-source";
 import { fenced, registerArtifactKinds } from "../../artifacts/kinds";
 import type { Artifact } from "../tool";
-import { registerBrowserLayers, registerFlavorLayers } from "./layers";
+import {
+  publishHeadline,
+  registerBrowserLayers,
+  registerFlavorLayers,
+  registerPublishGate,
+} from "./layers";
 
 type Handler = (event: { toolName: string; input: Record<string, unknown> }) => Promise<unknown>;
 
@@ -162,5 +167,63 @@ describe("the flavor layers", () => {
         isError: false,
       }),
     ).toBeUndefined();
+  });
+});
+
+describe("publishing a history", () => {
+  function gate(confirm: (title: string, message: string) => Promise<boolean>, hasUI = true) {
+    let handler!: (event: unknown, ctx: unknown) => Promise<{ block?: boolean; reason?: string }>;
+    registerPublishGate({ on: (_event: string, h: typeof handler) => void (handler = h) } as never);
+    const asked: string[] = [];
+    const ctx = {
+      hasUI,
+      model: { id: "m" },
+      ui: {
+        confirm: async (title: string, message: string) => {
+          asked.push(message);
+          return confirm(title, message);
+        },
+      },
+    };
+    return {
+      asked,
+      call: (toolName: string, input: Record<string, unknown>) => handler({ toolName, input }, ctx),
+    };
+  }
+
+  it("asks before update_history publishes, and lets an approved call through", async () => {
+    const { asked, call } = gate(async () => true);
+    expect(await call("update_history", { history_id: "h1", published: true })).toBeUndefined();
+    expect(asked).toEqual([
+      "m wants to: Publish the entire history (h1): anyone can then see it and every dataset in it.\n\nContinue?",
+    ]);
+  });
+
+  it("refuses a publication the user declines", async () => {
+    const { call } = gate(async () => false);
+    expect(await call("update_history", { history_id: "h1", published: true })).toEqual({
+      block: true,
+      reason: "Publishing the history cancelled by user.",
+    });
+  });
+
+  it("refuses a publication nobody can approve", async () => {
+    const { call } = gate(async () => true, false);
+    expect((await call("update_history", { published: true }))?.block).toBe(true);
+  });
+
+  it("leaves a rename or an unpublish alone", async () => {
+    const { asked, call } = gate(async () => false);
+    expect(await call("update_history", { history_id: "h1", name: "x" })).toBeUndefined();
+    expect(await call("update_history", { history_id: "h1", published: false })).toBeUndefined();
+    expect(asked).toEqual([]);
+  });
+
+  it("names both a deletion and a publication in one call", () => {
+    expect(publishHeadline({ history_id: "h1", deleted: true, published: true })).toBe(
+      "Mark the entire history (h1) as deleted — not just specific datasets. Recoverable via " +
+        "Undelete on most Galaxy servers, but it affects the whole history. Publish the entire " +
+        "history (h1): anyone can then see it and every dataset in it.",
+    );
   });
 });
