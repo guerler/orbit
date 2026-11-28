@@ -42,6 +42,8 @@ export type WorkerMessage =
       galaxyProblem?: string;
       /** Why the history's earlier records could not be looked up. */
       recordsProblem?: string;
+      /** The newest save holding the conversation shown, keyed as the page keys saves. */
+      savedAs?: string;
     }
   /** No session kept here, but the launch history has records of this brand to choose from. */
   | { type: "recoverable"; records: RecordSummary[] }
