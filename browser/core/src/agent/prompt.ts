@@ -165,14 +165,6 @@ export const CHAT_FORMATTING = chatFormatting({
 const artifactLinks = (root?: string) =>
   artifactLinkGuidance({ record: "record", blocks: "```galaxy directives", root });
 
-/** loom: buildChatFormattingBlock(), with the artifact-link convention at its tail. */
-export function chatFormattingBlock(galaxyRoot?: string): string {
-  if (!galaxyRoot) {
-    return CHAT_FORMATTING;
-  }
-  return `${CHAT_FORMATTING}\n\n${artifactLinks(galaxyRoot)}`;
-}
-
 // loom: buildNotebookWriteBlock(), retargeted from notebook.md edits to the Galaxy page. Shared text.
 export const RECORD_WRITES = recordWrites({
   heading: "## The record",
@@ -244,37 +236,82 @@ function galaxyNotice(status: GalaxyStatus): string {
 
 export const IDENTITY = "You are an AI assistant helping users work with Galaxy.";
 
-export function systemText({
-  model,
-  provider,
-  galaxyStatus = GALAXY_READY,
-  afterIdentity = [],
-  terminology = [],
-  galaxyRoot,
-}: PromptOptions = {}): string {
+const SERVER_BASE =
+  /This deployment's server base is \*\*[^*]+\*\*, which already carries its\npath prefix\./;
+const TODAY = /Today's date, from the host system clock, is \*\*[^*]+\*\*\./;
+
+/** The artifact link block: its guidance is registered, the server base is the session's context. */
+function artifactLinkBlock(root: string | undefined, part: PromptPart): string {
+  const parts: Record<PromptPart, () => string> = {
+    all: () => (root ? artifactLinks(root) : ""),
+    registered: () => artifactLinks(),
+    context: () =>
+      root
+        ? `### Clickable Galaxy artifacts\n\n${artifactLinks(root).match(SERVER_BASE)?.[0]}`
+        : "",
+  };
+  return parts[part]();
+}
+
+/** The current date block: its guidance is registered, today's date is the session's context. */
+function dateBlock(part: PromptPart): string {
+  const block = currentDateBlock();
+  const parts: Record<PromptPart, () => string> = {
+    all: () => block,
+    registered: () =>
+      block.replace(
+        TODAY,
+        "Today's date, from the host system clock, is given with the session's context.",
+      ),
+    context: () => `## Current date\n\n${block.match(TODAY)?.[0]}`,
+  };
+  return parts[part]();
+}
+
+/**
+ * Which blocks of the system prompt to write: all of them; the registered ones, the same for every
+ * session, which a Galaxy server can hold as the plugin's prompt; or the session's context, the
+ * blocks that change with the model, the Galaxy and its reachability, the seed dataset and the date.
+ */
+export type PromptPart = "all" | "registered" | "context";
+
+export function systemText(
+  {
+    model,
+    provider,
+    galaxyStatus = GALAXY_READY,
+    afterIdentity = [],
+    terminology = [],
+    galaxyRoot,
+  }: PromptOptions = {},
+  part: PromptPart = "all",
+): string {
   // As loom does: the Galaxy guidance rides on the connection, whichever tools are granted.
   const galaxy = (block: string) => (galaxyStatus === GALAXY_READY ? block : "");
+  const context = (block: string) => (part === "registered" ? "" : block);
+  const registered = (block: string) => (part === "context" ? "" : block);
   return [
-    IDENTITY,
-    ...afterIdentity,
-    activeModelBlock(model, provider),
-    NO_LOCAL_SHELL,
-    galaxyNotice(galaxyStatus),
-    galaxy(galaxyTerminology(terminology)),
-    galaxy(FINDING_A_WORKFLOW),
-    galaxy(DRAFTING_A_PLAN),
-    galaxy(GETTING_DATA_IN),
-    galaxy(IMPORTING_SRA),
-    galaxy(INVOKING_WORKFLOW),
-    galaxy(EXECUTING_A_STEP),
-    OPERATING_DISCIPLINE,
-    VERIFICATION,
-    PLAN_CONVENTION,
-    PARAMETER_REVIEW,
-    chatFormattingBlock(galaxyRoot),
-    RECORD_WRITES,
-    GALAXY_PAGE_MARKDOWN,
-    currentDateBlock(),
+    registered(IDENTITY),
+    ...afterIdentity.map(context),
+    context(activeModelBlock(model, provider)),
+    registered(NO_LOCAL_SHELL),
+    context(galaxyNotice(galaxyStatus)),
+    registered(galaxy(galaxyTerminology(terminology))),
+    registered(galaxy(FINDING_A_WORKFLOW)),
+    registered(galaxy(DRAFTING_A_PLAN)),
+    registered(galaxy(GETTING_DATA_IN)),
+    registered(galaxy(IMPORTING_SRA)),
+    registered(galaxy(INVOKING_WORKFLOW)),
+    registered(galaxy(EXECUTING_A_STEP)),
+    registered(OPERATING_DISCIPLINE),
+    registered(VERIFICATION),
+    registered(PLAN_CONVENTION),
+    registered(PARAMETER_REVIEW),
+    registered(CHAT_FORMATTING),
+    artifactLinkBlock(galaxyRoot, part),
+    registered(RECORD_WRITES),
+    registered(GALAXY_PAGE_MARKDOWN),
+    dateBlock(part),
   ]
     .filter(Boolean)
     .join("\n\n");

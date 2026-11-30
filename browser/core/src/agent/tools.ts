@@ -41,6 +41,8 @@ export interface AgentFlavor {
   };
   /** Registered in whichever realm the runtime runs in. */
   artifactKinds?: readonly ArtifactKind<any>[];
+  /** Put before the agent's prompt in the prompt the flavor's Galaxy plugin registers. */
+  pluginPrompt?: string;
 }
 
 /** A tool whose string arguments may carry `{{artifact}}` tokens, resolved before it runs. */

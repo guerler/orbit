@@ -4,7 +4,7 @@ import type { AgentFlavor } from "@galaxyproject/orbit-browser/agent";
 import { OLIT_KINDS } from "../artifacts/kinds";
 import { OLIT_BRAND } from "../brand";
 import { catalogMissHint } from "./hints";
-import { seedDatasetBlock, VISUALIZATION_TERM } from "./prompt";
+import { PLUGIN_PROMPT, seedDatasetBlock, VISUALIZATION_TERM } from "./prompt";
 import { visualizationTools } from "./visualizations";
 
 // Keyed as the core's packaged corpus is, so skills/own lands in the same repo as the core's own.
@@ -24,4 +24,5 @@ export const olitFlavor: AgentFlavor = {
     terminology: [VISUALIZATION_TERM],
   }),
   artifactKinds: OLIT_KINDS,
+  pluginPrompt: PLUGIN_PROMPT,
 };

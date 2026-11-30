@@ -12,7 +12,8 @@
     "webkit"
   ],
   "scripts": {
-    "build": "orbit-browser-assets && vite build --configLoader runner",
+    "build": "orbit-browser-assets && npm run build:registration && vite build --configLoader runner",
+    "build:registration": "vite build --config vite.config.session.ts && node dist/session.mjs --register public/olit.xml",
     "prepack": "npm run build",
     "dev": "npm run build && vite --configLoader runner",
     "preview": "vite preview --configLoader runner",

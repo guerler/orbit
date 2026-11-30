@@ -1,8 +1,11 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 
 import { describe, type DescribeLayout } from "./describe";
 import { Headless } from "./headless";
 import { nodePython } from "./python-node";
+import { registeredXml, registration, TOOLS_FILE } from "./registration";
 import type { AgentFlavor } from "./tools";
 
 const write = (value: unknown) => process.stdout.write(`${JSON.stringify(value)}\n`);
@@ -11,7 +14,8 @@ const write = (value: unknown) => process.stdout.write(`${JSON.stringify(value)}
  * One conversation over JSON lines: `create`, `turn`, `settle`, `restart` (answered with the
  * history's records to continue), `recover`, `export`, `close`.
  * Results carry pi-durable's entries as they were appended. `--describe --root <dir>` prints
- * what the agent publishes about itself instead, read from `layoutFor(<dir>)`.
+ * what the agent publishes about itself instead, read from `layoutFor(<dir>)`; `--register <xml>`
+ * writes its registration into the plugin XML at `<xml>` and the tools file beside it.
  */
 export function runNodeSession(
   flavor: AgentFlavor,
@@ -28,6 +32,16 @@ export function runNodeSession(
     if (process.argv.includes("--describe")) {
       const root = process.argv[process.argv.indexOf("--root") + 1] ?? process.cwd();
       process.stdout.write(`${JSON.stringify(await describe(layoutFor(root), flavor), null, 2)}\n`);
+      return;
+    }
+    if (process.argv.includes("--register")) {
+      const xml = process.argv[process.argv.indexOf("--register") + 1];
+      const registered = await registration(flavor);
+      writeFileSync(xml, registeredXml(readFileSync(xml, "utf8"), registered));
+      writeFileSync(
+        join(dirname(xml), TOOLS_FILE),
+        `${JSON.stringify(registered.tools, null, 2)}\n`,
+      );
       return;
     }
     for await (const line of createInterface({ input: process.stdin })) {

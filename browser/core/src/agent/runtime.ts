@@ -28,7 +28,13 @@ import { DEFAULT_CAPABILITIES, MAX_STEPS, agentExtension } from "./extension";
 import { connectGalaxy, connectWeb, type Galaxy } from "./galaxy";
 import { agentModels } from "./model";
 import { recordsOn, type RecordSummary } from "./notebook";
-import { GALAXY_READY, GALAXY_UNREACHABLE, systemText, type GalaxyStatus } from "./prompt";
+import {
+  GALAXY_READY,
+  GALAXY_UNREACHABLE,
+  systemText,
+  type GalaxyStatus,
+  type PromptPart,
+} from "./prompt";
 import { probeWindow, resolve, type LlmConfig, type Target } from "./providers";
 import { editRecord } from "./record-write";
 import {
@@ -39,12 +45,56 @@ import {
   type ExportedEntry,
   type SessionDocument,
 } from "./saved";
-import { flavoredSkills } from "./skills";
+import { flavoredSkills, type SkillRegistry } from "./skills";
 import type { AgentTool, Capability, Python } from "./tool";
 import { galaxyOps, agentTools, type AgentFlavor } from "./tools";
 import { galaxyWatch, WATCH_TASK, type Watched } from "./watch";
 
 export const context = BACKGROUND_CONTEXT;
+
+/** Galaxy's chat proxy, which puts the plugin's registered prompt before every request. */
+export const GALAXY_PROVIDER = "galaxy";
+
+/** What a session's prompt is written for. */
+export interface PromptInput {
+  model?: string;
+  provider?: string;
+  datasetId?: string;
+  galaxyStatus?: GalaxyStatus;
+  galaxyRoot?: string;
+}
+
+/**
+ * The agent's system prompt. Through Galaxy's proxy it is only the session's context: the proxy
+ * puts the rest, which the plugin registers (see registration.ts), in front of it.
+ */
+export function agentPrompt(
+  flavor: AgentFlavor,
+  skills: SkillRegistry,
+  input: PromptInput,
+  part: PromptPart = input.provider === GALAXY_PROVIDER ? "context" : "all",
+): string {
+  const { model, provider, datasetId } = input;
+  const sections = flavor.promptSections?.({ model, provider, datasetId }) ?? {};
+  const registered = part !== "context";
+  return [
+    systemText(
+      {
+        model,
+        provider,
+        galaxyStatus: input.galaxyStatus,
+        afterIdentity: sections.afterIdentity,
+        terminology: sections.terminology,
+        galaxyRoot: input.galaxyRoot,
+      },
+      part,
+    ),
+    registered ? skills.routerText() : "",
+    ...(registered ? (sections.afterRouter ?? []) : []),
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
 
 /** Earlier artifacts a tool can place; a spec carries its rows, so few are offered. */
 const ARTIFACT_LIMIT = 20;
@@ -212,23 +262,14 @@ export class Runtime {
       capabilities,
       secrets: () =>
         [current.apiKey, config.galaxy_key].filter((s): s is string => typeof s === "string"),
-      prompt: ({ model, provider, datasetId }) => {
-        const sections = flavor?.promptSections?.({ model, provider, datasetId }) ?? {};
-        return [
-          systemText({
-            model,
-            provider,
-            galaxyStatus,
-            afterIdentity: sections.afterIdentity,
-            terminology: sections.terminology,
-            galaxyRoot: galaxy.root,
-          }),
-          skills.routerText(),
-          ...(sections.afterRouter ?? []),
-        ]
-          .filter(Boolean)
-          .join("\n\n");
-      },
+      prompt: ({ model, provider, datasetId }) =>
+        agentPrompt(flavor ?? {}, skills, {
+          model,
+          provider,
+          datasetId,
+          galaxyStatus,
+          galaxyRoot: galaxy.root,
+        }),
       ask,
       watch,
     });
