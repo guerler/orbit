@@ -51,20 +51,29 @@ const document = (title: string): SessionDocument =>
           },
         ],
       },
+      { kind: "pi.user", model: [{ role: "user", content: "And the counts?", timestamp: 0 }] },
+      {
+        kind: "pi.assistant",
+        model: [{ role: "assistant", content: [{ type: "text", text: "Two." }] }],
+      },
     ],
   }) as unknown as SessionDocument;
 
 describe("a conversation as Markdown", () => {
-  it("has each question, answer and artifact in order, and none of the agent's own prompts", () => {
+  it("has each question and its response in order, and none of the agent's own prompts", () => {
     expect(conversationMarkdown(document("Read counts"), DEFAULT_BRAND)).toBe(
       [
         "# Read counts",
         "## Question\n\nDraw the flow",
+        "## Response",
         "Here it is.",
         "### Flow\n\n```json\n" +
           JSON.stringify({ kind: "mermaid", title: "Flow", diagram: "graph LR; a-->b" }, null, 2) +
           "\n```",
         "Done.",
+        "## Question\n\nAnd the counts?",
+        "## Response",
+        "Two.",
       ].join("\n\n") + "\n",
     );
   });
