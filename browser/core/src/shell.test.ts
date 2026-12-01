@@ -378,20 +378,28 @@ describe("a save that Galaxy answers late", () => {
   });
 });
 
-describe("history items dropped on the input", () => {
-  it("go into the question with their ids, and other drops are left to the browser", async () => {
+describe("history items dropped on the shell", () => {
+  const mountDrop = async () => {
     await mountOrbitBrowser(container, {
       ...base,
       createWorker: () => fakeWorker() as unknown as Worker,
       launch: async () => ({ historyId: "h1" }),
     });
     const input = container.querySelector<HTMLTextAreaElement>("#input")!;
-    const drop = (text: string) => {
-      const event = new Event("drop", { bubbles: true, cancelable: true });
-      Object.defineProperty(event, "dataTransfer", { value: { getData: () => text } });
-      input.dispatchEvent(event);
+    const dispatch = (target: Element, type: string, text = "") => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "dataTransfer", {
+        value: { getData: () => text, types: ["text/plain"] },
+      });
+      target.dispatchEvent(event);
       return event.defaultPrevented;
     };
+    return { input, dispatch };
+  };
+
+  it("go into the question with their ids, and other drops are left to the browser", async () => {
+    const { input, dispatch } = await mountDrop();
+    const drop = (text: string) => dispatch(input, "drop", text);
     input.value = "Count the reads in";
     input.setSelectionRange(input.value.length, input.value.length);
     const item = {
@@ -406,6 +414,22 @@ describe("history items dropped on the input", () => {
     const subcollection = { id: "e1", object: { id: "c1", model_class: "DatasetCollection" } };
     expect(drop(JSON.stringify([subcollection]))).toBe(true);
     expect(input.value).toBe('Count the reads in [dataset #12 "reads.fastq", id f2db41e1fa331b3e]');
+  });
+
+  it("are accepted anywhere on the shell and go at the end of the question", async () => {
+    const { input, dispatch } = await mountDrop();
+    const messages = container.querySelector("#messages")!;
+    input.value = "Count the reads in";
+    input.setSelectionRange(0, 0);
+    expect(dispatch(messages, "dragover")).toBe(true);
+    expect(input.classList.contains("file-drop-target")).toBe(true);
+    dispatch(messages, "dragleave");
+    expect(input.classList.contains("file-drop-target")).toBe(false);
+    dispatch(messages, "dragover");
+    const item = { id: "f2db41e1fa331b3e", hid: 12, history_content_type: "dataset" };
+    expect(dispatch(messages, "drop", JSON.stringify([item]))).toBe(true);
+    expect(input.value).toBe("Count the reads in [dataset #12, id f2db41e1fa331b3e]");
+    expect(input.classList.contains("file-drop-target")).toBe(false);
   });
 });
 
