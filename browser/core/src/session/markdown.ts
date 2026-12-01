@@ -9,17 +9,26 @@ const artifactText = (artifact: Artifact): string =>
   `### ${artifact.title || artifact.kind}\n\n` +
   (toPage(artifact) ?? fenced("json", JSON.stringify(artifact, null, 2)));
 
-/** The conversation as Markdown: each question, each answer and each artifact, in order. */
+/** The conversation as Markdown: each question, then its response with answers and artifacts. */
 export function conversationMarkdown(saved: SessionDocument, brand: Brand): string {
   const parts = [`# ${saved.session.title.trim() || "Conversation"}`];
+  let responding = false;
+  const respond = (text: string) => {
+    if (!responding) parts.push("## Response");
+    responding = true;
+    parts.push(text);
+  };
   for (const entry of saved.entries as EntryRecord[]) {
     for (const message of (entry.model ?? []) as Message[]) {
       const question = questionOf(message, brand);
       const answer = answerOf(message);
-      if (question) parts.push(`## Question\n\n${question}`);
-      if (answer) parts.push(answer);
+      if (question) {
+        parts.push(`## Question\n\n${question}`);
+        responding = false;
+      }
+      if (answer) respond(answer);
     }
-    parts.push(...artifactsOf([entry]).map(artifactText));
+    artifactsOf([entry]).map(artifactText).forEach(respond);
   }
   return parts.join("\n\n") + "\n";
 }
