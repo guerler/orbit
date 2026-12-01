@@ -287,26 +287,47 @@ export async function mountOrbitBrowser(
   });
 
   el.input.addEventListener("input", () => autosize(el.input));
-  // Datasets and collections dragged from Galaxy's history go into the question with their ids,
-  // highlighted as Orbit highlights files dragged onto its input.
-  el.input.addEventListener("dragover", (e) => {
-    if (e.dataTransfer?.types.includes("text/plain")) el.input.classList.add("file-drop-target");
-  });
-  el.input.addEventListener("dragleave", () => el.input.classList.remove("file-drop-target"));
-  el.input.addEventListener("drop", (e) => {
-    el.input.classList.remove("file-drop-target");
-    const items = droppedItems(e.dataTransfer?.getData("text") ?? "");
-    // Galaxy's payload is never pasted as it is, even when nothing in it can be referred to.
-    if (items) e.preventDefault();
-    if (items?.length) {
-      const { selectionStart, selectionEnd, value } = el.input;
-      const next = withReferences(value, selectionStart, selectionEnd, items.map(itemReference));
-      el.input.value = next.value;
-      el.input.setSelectionRange(next.caret, next.caret);
-      el.input.focus();
-      autosize(el.input);
-    }
-  });
+  // Datasets and collections dragged from Galaxy's history and dropped anywhere on the shell go
+  // into the question with their ids, the input highlighted as Orbit highlights files dragged onto it.
+  const drag = { signal: mounted.signal };
+  const highlight = (on: boolean) => el.input.classList.toggle("file-drop-target", on);
+  container.addEventListener(
+    "dragover",
+    (e) => {
+      if (e.dataTransfer?.types.includes("text/plain")) {
+        e.preventDefault();
+        highlight(true);
+      }
+    },
+    drag,
+  );
+  container.addEventListener(
+    "dragleave",
+    (e) => {
+      if (!container.contains(e.relatedTarget as Node | null)) highlight(false);
+    },
+    drag,
+  );
+  container.addEventListener(
+    "drop",
+    (e) => {
+      highlight(false);
+      const items = droppedItems(e.dataTransfer?.getData("text") ?? "");
+      // Galaxy's payload is never pasted as it is, even when nothing in it can be referred to.
+      if (items) e.preventDefault();
+      if (items?.length) {
+        const { selectionStart, selectionEnd, value } = el.input;
+        const [start, end] =
+          e.target === el.input ? [selectionStart, selectionEnd] : [value.length, value.length];
+        const next = withReferences(value, start, end, items.map(itemReference));
+        el.input.value = next.value;
+        el.input.setSelectionRange(next.caret, next.caret);
+        el.input.focus();
+        autosize(el.input);
+      }
+    },
+    drag,
+  );
   // Asked on the first use; `confirm` is made below, before any click can reach the button.
   const dictation = mountDictation(el.mic, el.input, {
     consent: rememberedConsent(`${brand.id}.dictationConsent`, (request) => confirm.ask(request)),
