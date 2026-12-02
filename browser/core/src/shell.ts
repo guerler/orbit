@@ -404,6 +404,7 @@ export async function mountOrbitBrowser(
    */
   function refreshControls() {
     if (el.save) el.save.disabled = !!saving || busy || !ready || view.turns === 0;
+    el.download.disabled = busy || !ready || view.turns === 0;
     el.model.disabled = !ready;
     el.input.disabled = !ready || !!saving;
     el.send.disabled = !ready || !!saving;
@@ -650,16 +651,28 @@ export async function mountOrbitBrowser(
       accept: "Download",
       deny: "Cancel",
     });
-    if (wanted) {
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(
-        new Blob([conversationMarkdown(exported, brand)], { type: "text/markdown" }),
-      );
-      link.download = markdownName(exported);
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
-    }
+    if (wanted) download(exported);
   }
+
+  /** Hands the conversation to the browser as a Markdown file. */
+  function download(exported: SessionDocument) {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(
+      new Blob([conversationMarkdown(exported, brand)], { type: "text/markdown" }),
+    );
+    link.download = markdownName(exported);
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  }
+
+  el.download.addEventListener("click", () => {
+    agent
+      .export("")
+      .then(download)
+      .catch((e) =>
+        chat.addErrorMessage(`Could not download this conversation: ${briefly(String(e))}`),
+      );
+  });
 
   function submit() {
     const text = el.input.value.trim();

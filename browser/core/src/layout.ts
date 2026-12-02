@@ -41,6 +41,7 @@ export const LAYOUT = `
       </div>
       <div id="app-footer">
         <button id="save-btn" class="footer-control is-interactive" title="Save this conversation">Save</button>
+        <button id="download-btn" class="footer-control is-interactive" title="Download this conversation as a Markdown file">Download</button>
         <button id="model-btn" class="footer-control is-interactive" title="Change the model provider">Model</button>
         <button id="artifact-btn" class="footer-control is-interactive" title="Show or hide the artifact pane (Ctrl/Cmd+\\)">Artifact</button>
         <div id="usage-bar" class="footer-control hidden" title="Session token usage">
@@ -72,6 +73,7 @@ export interface Elements {
   reset: HTMLButtonElement;
   /** Absent when nothing saves the conversation. */
   save?: HTMLButtonElement;
+  download: HTMLButtonElement;
   model: HTMLButtonElement;
   artifactContent: HTMLElement;
 }
@@ -97,6 +99,7 @@ export function mountLayout(container: HTMLElement, { save = true } = {}): Eleme
     abort: find<HTMLButtonElement>("#abort-btn"),
     reset: find<HTMLButtonElement>("#reset-btn"),
     save: container.querySelector<HTMLButtonElement>("#save-btn") ?? undefined,
+    download: find<HTMLButtonElement>("#download-btn"),
     model: find<HTMLButtonElement>("#model-btn"),
     artifactContent: find("#artifact-content"),
   };

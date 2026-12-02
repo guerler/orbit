@@ -207,6 +207,45 @@ describe("saved sessions in this browser", () => {
     made.mockRestore();
     clicked.mockRestore();
   });
+
+  it("downloads the conversation as Markdown once it has a question", async () => {
+    const worker = fakeWorker();
+    await mountOrbitBrowser(container, {
+      ...base,
+      createWorker: () => worker as unknown as Worker,
+      launch: async () => ({ historyId: "h1" }),
+    });
+    const button = container.querySelector<HTMLButtonElement>("#download-btn")!;
+    worker.say({ type: "ready", galaxy: { connected: true } } as unknown as WorkerMessage);
+    expect(button.disabled).toBe(true);
+    worker.say({
+      type: "events",
+      events: [
+        {
+          type: "snapshot",
+          entries: [{ kind: "pi.user", model: [{ role: "user", content: "hello" }] }],
+          usage: { models: {} },
+        },
+      ],
+    } as unknown as WorkerMessage);
+    await vi.waitFor(() => expect(button.disabled).toBe(false));
+    const made = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:conversation");
+    const clicked = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    button.click();
+    const exported = await vi.waitFor(() => {
+      const found = worker.sent.find((m) => m.type === "export");
+      if (!found) throw new Error("not exported yet");
+      return found;
+    });
+    const session = { id: "0123abcd", title: "", createdAt: "2026-11-27T20:00:00Z" };
+    worker.say({ type: "reply", id: exported.id, value: { ...document, session } });
+    await vi.waitFor(() => expect(made).toHaveBeenCalledWith(expect.any(Blob)));
+    const markdown = await (made.mock.calls[0][0] as Blob).text();
+    expect(markdown).toContain("# Conversation");
+    expect(clicked).toHaveBeenCalledTimes(1);
+    made.mockRestore();
+    clicked.mockRestore();
+  });
 });
 
 describe("a save that Galaxy answers late", () => {
