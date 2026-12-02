@@ -59,4 +59,12 @@ describe("history items dropped on the input", () => {
     });
     expect(withReferences("", 0, 0, ["[a]"])).toEqual({ value: "[a]", caret: 3 });
   });
+
+  it("writes a reference the input already holds only once", () => {
+    expect(withReferences("Count [a] please", 16, 16, ["[a]", "[b]", "[b]"])).toEqual({
+      value: "Count [a] please [b]",
+      caret: 20,
+    });
+    expect(withReferences("Count [a]", 0, 0, ["[a]"])).toEqual({ value: "Count [a]", caret: 0 });
+  });
 });

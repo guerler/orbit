@@ -48,20 +48,28 @@ export function itemReference(item: DroppedItem): string {
   return `[${item.kind}${label ? ` ${label}` : ""}, id ${item.id}]`;
 }
 
-/** The input with `references` written at its selection, spaced from the text around it. */
+/**
+ * The input with `references` written at its selection, spaced from the text around it. A
+ * reference the input already holds is not written again.
+ */
 export function withReferences(
   value: string,
   start: number,
   end: number,
   references: readonly string[],
 ): { value: string; caret: number } {
-  const before = value.slice(0, start);
-  const after = value.slice(end);
-  const prefix = before && !/\s$/.test(before) ? " " : "";
-  const suffix = after && !/^\s/.test(after) ? " " : "";
-  const inserted = prefix + references.join(" ") + suffix;
-  return {
-    value: before + inserted + after,
-    caret: before.length + inserted.length - suffix.length,
-  };
+  const fresh = [...new Set(references)].filter((reference) => !value.includes(reference));
+  let next = { value, caret: end };
+  if (fresh.length) {
+    const before = value.slice(0, start);
+    const after = value.slice(end);
+    const prefix = before && !/\s$/.test(before) ? " " : "";
+    const suffix = after && !/^\s/.test(after) ? " " : "";
+    const inserted = prefix + fresh.join(" ") + suffix;
+    next = {
+      value: before + inserted + after,
+      caret: before.length + inserted.length - suffix.length,
+    };
+  }
+  return next;
 }
