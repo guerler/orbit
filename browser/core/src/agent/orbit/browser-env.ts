@@ -8,7 +8,7 @@ import { MemoryStorage } from "@earendil-works/pi-durable";
 
 import { createMemoryLedger } from "../../../../../extensions/orbit/submission-ledger";
 import { browserPython } from "../python";
-import { holdStorage, openStorage } from "../storage";
+import { existingStorage, holdStorage, openStorage } from "../storage";
 import { openLedger, opfsFile } from "./ledger";
 import type { SkillReader } from "./skills";
 import type { OrbitWorkerEnv } from "./worker";
@@ -52,6 +52,10 @@ export const browserEnv: OrbitWorkerEnv = {
     const opened = await openLedger(opfsFile(`${pool}-${user}-orbit-ledger.json`));
     return { storage, ledger: opened.ledger, unkept: unkept ?? opened.unkept };
   },
+  earlier: async (brand, user, request) =>
+    user === undefined
+      ? undefined
+      : existingStorage(`${request.pool ?? brand.id}-${user}`, request.pool ?? brand.id),
   root: "/orbit",
   readSkill: fetchBody,
 };

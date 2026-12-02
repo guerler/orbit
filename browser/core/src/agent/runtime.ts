@@ -397,9 +397,9 @@ export class Runtime {
    * A saved session as saved: the conversation already holding that save when it has not moved on
    * since, a new one opened from the document otherwise.
    */
-  async open(document: SessionDocument, savedId: string): Promise<Conversation> {
+  async open(document: SessionDocument, savedId?: string): Promise<Conversation> {
     const index = await this.harness.snapshot(Sessions, context);
-    const known = index?.bySaved[savedId];
+    const known = savedId === undefined ? undefined : index?.bySaved[savedId];
     if (known && known.updatedAt === document.session.updatedAt) {
       const found = await this.harness.conversation(known.conversation as ConversationId, context);
       if (found && (await lastEntry(found)) === known.last) {
@@ -442,7 +442,7 @@ export class Runtime {
       },
       context,
     );
-    await this.saved(opened, savedId, document, await lastEntry(opened));
+    if (savedId !== undefined) await this.saved(opened, savedId, document, await lastEntry(opened));
     return opened;
   }
 

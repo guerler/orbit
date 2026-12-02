@@ -155,6 +155,17 @@ async function opfsStorage(name: string, brand: string): Promise<Storage> {
   return SqliteStorage.open(database);
 }
 
+export async function existingStorage(name: string, pool: string): Promise<Storage | undefined> {
+  const s = await sqlite3();
+  const options = {
+    directory: `/${pool}`,
+    name: `${pool}-opfs`,
+    forceReinitIfPreviouslyFailed: true,
+  };
+  const files = await s.installOpfsSAHPoolVfs(options).catch(() => undefined);
+  return files?.getFileNames().includes(`/${name}.sqlite3`) ? opfsStorage(name, pool) : undefined;
+}
+
 export interface OpenedStorage {
   storage: Storage;
   /** Why the browser keeps no files, when it keeps none: the session then ends with the page. */

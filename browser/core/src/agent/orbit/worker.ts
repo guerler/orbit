@@ -55,6 +55,7 @@ import type { Python } from "../tool";
 import { galaxyExtras, granted, shellTool, type ShellToolHost } from "./adapter";
 import type { OpenRequest, PageMessage, Waiting, WorkerMessage } from "../worker";
 import { bootOrbit, closeOrbit, type OrbitBoot } from "./boot";
+import { carryOver } from "./carry-over";
 import { setOrbitCwd } from "./env";
 import { orbitGrant } from "./grants";
 import { ownSkillFiles, type SkillReader } from "./skills";
@@ -77,6 +78,12 @@ export interface OrbitWorkerEnv {
     user: string | undefined,
     request: OpenRequest,
   ): Promise<{ storage: Storage; ledger: SubmissionLedger; unkept?: string }>;
+  /** What the earlier browser agent kept for this Galaxy user, when it kept anything. */
+  earlier?(
+    brand: Brand,
+    user: string | undefined,
+    request: OpenRequest,
+  ): Promise<Storage | undefined>;
   /** The directory each conversation's record key and side files go under. */
   root: string;
   /** How a shipped skill body is read, where fetching it beside the bundle won't do (Node). */
@@ -511,6 +518,7 @@ async function boot(request: OpenRequest, started: { generation: number; attempt
     throw err;
   }
   runtime = opened;
+  if (!request.saved) await carryOverEarlier(request, brand, user);
   if (request.saved) {
     const { document, id } = request.saved;
     let problem: string | undefined;
@@ -544,6 +552,21 @@ async function boot(request: OpenRequest, started: { generation: number; attempt
     return;
   }
   return begin(await runtime.create(request.placement), "startup", unkept, recordsProblem);
+}
+
+async function carryOverEarlier(request: OpenRequest, brand: Brand, user: string | undefined) {
+  try {
+    const earlier = await env.earlier?.(brand, user, request);
+    if (earlier) await carryOver(earlier, runtime!, request.placement, request.config, brand);
+  } catch (e) {
+    post({
+      type: "notice",
+      level: "warning",
+      text:
+        "Could not bring over the conversation the earlier version kept in this browser " +
+        `(${String((e as Error)?.message ?? e)}). It is still kept there.`,
+    });
+  }
 }
 
 async function begin(
