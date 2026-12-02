@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE visualization SYSTEM "../../visualization.dtd">
-<visualization name="AI Research Assistant" embeddable="true">
-    <description>powered by Orbit Lite</description>
+<visualization name="Orbit Lite" embeddable="true">
+    <description>AI Research Assistant</description>
     <data_sources>
         <data_source>
             <model_class>HistoryDatasetAssociation</model_class>
@@ -69,9 +69,9 @@ result itself.
     <help format="markdown"><![CDATA[
 # What is Orbit Lite?
 
-Orbit Lite (Olit) is a conversational research assistant that helps you plan and run analyses in Galaxy. Ask questions in plain language, explore your data, or describe an analysis you want to perform. For multi-step analyses, Olit proposes a plan for you to review before running Galaxy tools or workflows.
+Orbit Lite (Olit) is a conversational research assistant that helps you plan and run analyses in Galaxy. Ask questions in plain language, explore your data, or describe an analysis you want to perform. For multi-step analyses, Orbit Lite proposes a plan for you to review before running Galaxy tools or workflows.
 
-After selecting a dataset, a chat panel opens alongside your history. Olit works with your Galaxy data and tools while keeping you in control of what gets executed.
+After selecting a dataset, a chat panel opens alongside your history. Orbit Lite works with your Galaxy data and tools while keeping you in control of what gets executed.
 
 ## Key Features
 
@@ -84,13 +84,13 @@ After selecting a dataset, a chat panel opens alongside your history. Olit works
 
 Orbit Lite runs the agent directly in your browser and uses Galaxy as its execution environment, through your existing Galaxy session. It requires no separate server or per-user container and operates with the same Galaxy access available to you.
 
-You can use Olit with an LLM service provided by your Galaxy server or connect directly to a supported provider using your own API key. When you provide your own key, it is kept only in the current browser tab and is never sent to or stored by Galaxy.
+You can use Orbit Lite with an LLM service provided by your Galaxy server or connect directly to a supported provider using your own API key. When you provide your own key, it is kept only in the current browser tab and is never sent to or stored by Galaxy.
 
 ## Orbit Lite and Orbit
 
-Olit is closely aligned with Orbit, the original Galaxy AI co-scientist. Its agent model builds on concepts developed for Orbit, including plan-and-approve, parameter review, analysis records, and skills. Olit adapts these concepts to a lightweight, browser-native runtime integrated directly with Galaxy.
+Orbit Lite and Orbit share their agent infrastructure: the Galaxy operations library (galaxy-ops), the galaxy-skills corpus, and the same interaction model of plan-and-approve, parameter review and analysis records. They differ in where the agent runs.
 
-Orbit is suited to analyses requiring a shell or container environment, while Olit provides the same broader interaction model within a standard Galaxy session.
+Orbit Lite runs the agent in your browser and uses Galaxy as its execution environment, within a standard Galaxy session. Orbit runs it with a shell and container environment, for analyses that need one.
 
 - Orbit: https://github.com/galaxyproject/orbit
 - Shared skills corpus: https://github.com/galaxyproject/galaxy-skills

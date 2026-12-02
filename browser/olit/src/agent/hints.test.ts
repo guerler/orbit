@@ -21,7 +21,7 @@ const VIEWERS = [
   { name: "plotly", html: "Bar, Line and Scatter", tags: ["Plotly", "Chart"] },
   { name: "plotly_box", html: "Box Plot", tags: ["Plotly"] },
   { name: "phylocanvas", html: "Phylogenetic Tree Visualization", tags: ["Tree", "FASTA"] },
-  { name: "olit", html: "AI Research Assistant" },
+  { name: "olit", html: "Orbit Lite" },
 ];
 
 describe("catalogMissHint", () => {
