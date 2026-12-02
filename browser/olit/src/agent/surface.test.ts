@@ -187,7 +187,7 @@ describe("what a galaxy-ops result is annotated with", () => {
         return [
           { name: "ngl", html: "NGL Structure Viewer", tags: ["Viewer"] },
           { name: "plotly", html: "Bar, Line and Scatter", tags: ["Plotly", "Chart"] },
-          { name: "olit", html: "AI Research Assistant" },
+          { name: "olit", html: "Orbit Lite" },
         ];
       }
       if (path === "api/invocations/i1/jobs_summary") return { states: { error: 1, ok: 2 } };

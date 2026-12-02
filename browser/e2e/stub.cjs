@@ -231,7 +231,7 @@ function entryPoint() {
 function pluginDict() {
     return {
         name: "olit",
-        html: "AI Research Assistant",
+        html: "Orbit Lite",
         embeddable: true,
         href: PLUGIN_HREF,
         entry_point: { attr: entryPoint() },

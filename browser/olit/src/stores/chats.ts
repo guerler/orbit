@@ -108,9 +108,9 @@ export function heldSession(messages: readonly HeldMessage[], now = new Date()):
 export const HELD_NOTE =
   "This chat has its questions and answers only. Saving creates a new chat and keeps this one.";
 
-/** Shown when a chat saved by another version of Olit opens. */
+/** Shown when a chat saved by another version of Orbit Lite opens. */
 export const OTHER_VERSION_NOTE =
-  "This chat was saved by another version of Olit, so it shows its questions and answers only. Saving creates a new chat and keeps this one.";
+  "This chat was saved by another version of Orbit Lite, so it shows its questions and answers only. Saving creates a new chat and keeps this one.";
 
 export const chats: Store = {
   kind: "chat",
