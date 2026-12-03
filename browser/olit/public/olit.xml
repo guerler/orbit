@@ -65,6 +65,7 @@ expected: that is how you hand a decision back to the user.
 When the task is complete, call finish; its summary is your closing reply, so state the
 result itself.
         ]]></ai_prompt>
+        <ai_tools>ai_tools.json</ai_tools>
     </specs>
     <help format="markdown"><![CDATA[
 # What is Orbit Lite?

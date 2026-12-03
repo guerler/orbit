@@ -120,6 +120,14 @@ type Request = {
 };
 const names = (tools: Request["tools"]) => tools.map((t) => t.function.name);
 
+describe("the tools olit.xml registers with Galaxy", () => {
+  it("are the tools a plain launch offers, as it sends them", async () => {
+    await expect(`${JSON.stringify(plain.tools, null, 2)}\n`).toMatchFileSnapshot(
+      "../../public/ai_tools.json",
+    );
+  });
+});
+
 describe("the first request a launch sends", () => {
   const LAUNCHES: Record<string, Partial<HeadlessConfig>> = {
     plain: {},
