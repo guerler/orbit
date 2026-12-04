@@ -51,7 +51,7 @@ export function shellOptions(
     },
     sessions: {
       kind: store.kind,
-      save: (document, id) => saves!.save(document, id),
+      save: (document, id, signal) => saves!.save(document, id, signal),
       ...report,
       ...store.wording,
     },

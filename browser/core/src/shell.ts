@@ -80,7 +80,7 @@ export interface SessionStore {
    * Store name. Saves are keyed by name and id, since two stores can use the same id.
    */
   kind: string;
-  save(document: SessionDocument, id?: string): Promise<string>;
+  save(document: SessionDocument, id?: string, signal?: AbortSignal): Promise<string>;
   /** Whether the conversation as it stands is saved, for a host that asks before closing. */
   savedState(saved: boolean): void;
   /** Said once a save succeeds. */
@@ -620,7 +620,7 @@ export async function mountOrbitBrowser(
     let id: string | undefined;
     try {
       exported = await agent.export("");
-      id = await sessions!.save(exported, savedId);
+      id = await sessions!.save(exported, savedId, mounted.signal);
     } catch (e) {
       // The conversation itself is untouched; only the save failed.
       console.error(`[${brand.id}] could not save the session`, e);
