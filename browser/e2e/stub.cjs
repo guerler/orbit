@@ -609,7 +609,9 @@ const server = http.createServer(async (req, res) => {
         }
         if (script === "notebook") {
             // The conversation's first notebook write leaves page_id out; the call makes the page.
-            const call = { name: "update_page", arguments: JSON.stringify({ content: "# Notebook\n\n## Plan\nthe stub's plan\n" }) };
+            const asked = [...messages].reverse().find((m) => m.role === "user");
+            const entry = typeof asked?.content === "string" ? asked.content : "";
+            const call = { name: "update_page", arguments: JSON.stringify({ content: `# Notebook\n\n## Plan\nthe stub's plan\n\n## Entry\n${entry}\n` }) };
             return answer(last.role === "tool"
                 ? message(`Notebook written: ${String(last.content).slice(0, 200)}`)
                 : message("", [{ id: "call_1", type: "function", function: call }]));

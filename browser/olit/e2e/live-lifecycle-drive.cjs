@@ -2,7 +2,8 @@
 // olit-plugin element) and Visualize (the plugin frame). Galaxy keeps the conversations; this
 // checks what a reviewer clicks through: new, save, reopen, reload, docking and navigation,
 // deleting the shown chat and every chat, tabs, history switching, a deleted visualization saved
-// again, and a save reopened after its Galaxy job finished, which starts no model call.
+// again, each conversation's own notebook page across save, reopen and New, and a save reopened
+// after its Galaxy job finished, which starts no model call.
 // Opt-in: the Galaxy must serve the Olit build under test and set `ai_chat_plugin: olit`. The
 // model is a scripted one this drive serves itself, so nothing reaches a provider. It signs in as
 // a test account, registered if missing; GALAXY_KEY (an admin's) activates it where Galaxy asks.
@@ -258,6 +259,77 @@ const until = async (fn, ms = 60000) => {
     const revised = JSON.stringify((await get(`/api/visualizations/${vid}`)).latest_revision?.config || {});
     check("a deleted visualization takes the next save and stays deleted", revised.includes("after the delete") && !(await listed()).includes(vid));
     for (const page of [v, w]) await page.close();
+
+    const newHistory = async (name) => (await (await api.post(`${GALAXY}/api/histories`, { data: { name } })).json()).id;
+    const tableIn = async (history) => {
+        const made = await (await api.post(`${GALAXY}/api/tools/fetch`, {
+            data: { history_id: history, targets: [{ destination: { type: "hdas" }, elements: [{ src: "pasted", paste_content: "a\tb\n1\t2\n", ext: "tabular", name: "notebook.tsv" }] }] },
+        })).json();
+        const id = made.outputs?.[0]?.id;
+        await until(async () => (await get(`/api/datasets/${id}`)).state === "ok", 120000);
+        return id;
+    };
+    const notebookPages = async (history) => (await get(`/api/pages?history_id=${history}`)).filter((x) => /^notebook-/.test(x.slug || ""));
+    const pageText = async (id) => JSON.stringify(await get(`/api/pages/${id}`));
+    const entry = (words) => ({ tool: "update_page", args: { content: `# Notebook\n\n## Entry\n${words}\n` } });
+    for (const mode of ["chat", "visualization"]) {
+        const chat = mode === "chat";
+        const root = chat ? olit : frame;
+        const launch = async (history) => {
+            if (chat) {
+                await api.put(`${GALAXY}/history/set_as_current?id=${history}`);
+                return open("/galaxyai");
+            }
+            return open(`/visualizations/display?visualization=olit&dataset_id=${await tableIn(history)}`, frame);
+        };
+        const reopen = (id) => (chat ? open(`/galaxyai/${id}`) : open(`/visualizations/display?visualization=olit&visualization_id=${id}`, frame));
+        const saveOne = async (page) => {
+            if (chat) return saveChat(page);
+            const known = new Set(await listed());
+            await frame(page).locator("#save-btn:not([disabled])").click({ timeout: 30000 });
+            let id;
+            await until(async () => (id = (await listed()).find((x) => !known.has(x))), 15000);
+            return id;
+        };
+        const sessionOf = async (id) =>
+            chat ? (await get(`/api/chat/exchange/${id}/document`))?.document?.session : (await get(`/api/visualizations/${id}`)).latest_revision?.config?.session;
+
+        const history = await newHistory(`olit notebook ${mode}`);
+        script.push(entry(`first entry ${mode}`), { text: "Notebook written" });
+        const n1 = await launch(history);
+        await say(root(n1), "add the first entry to the notebook");
+        const [page] = await notebookPages(history);
+        check(`${mode}: the first notebook write makes the conversation's page`, (await notebookPages(history)).length === 1 && (await pageText(page?.id)).includes(`first entry ${mode}`));
+        const saved = await saveOne(n1);
+        check(`${mode}: the save names that page`, (await sessionOf(saved))?.recordPageId === page?.id, (await sessionOf(saved))?.recordPageId);
+        script.push(entry(`second entry ${mode}`), { text: "Notebook written" });
+        const n2 = await reopen(saved);
+        await say(root(n2), "add a second entry to the notebook");
+        const again = await notebookPages(history);
+        check(`${mode}: after reopening, a notebook entry updates the same page`, again.length === 1 && again[0].id === page?.id && (await pageText(page?.id)).includes(`second entry ${mode}`), again.map((x) => x.id).join());
+        await root(n2).locator("#reset-btn").click();
+        await root(n2).locator("text=/Started a new conversation/").waitFor({ timeout: 30000 });
+        script.push(entry(`third entry ${mode}`), { text: "Notebook written" });
+        await say(root(n2), "start the notebook of this new conversation");
+        const both = await notebookPages(history);
+        const other = both.find((x) => x.id !== page?.id);
+        check(`${mode}: a new conversation makes its own page on its first write`, both.length === 2 && !!other && (await pageText(other.id)).includes(`third entry ${mode}`) && !(await pageText(page?.id)).includes("third entry"), both.map((x) => x.id).join());
+
+        const lateHistory = await newHistory(`olit late notebook ${mode}`);
+        const n3 = await launch(lateHistory);
+        await say(root(n3), "no notebook yet");
+        const plain = await saveOne(n3);
+        check(`${mode}: a conversation that never wrote has no page`, (await notebookPages(lateHistory)).length === 0 && !(await sessionOf(plain))?.recordPageId);
+        const n4 = await reopen(plain);
+        await n4.waitForTimeout(2000);
+        check(`${mode}: reopening it makes no page`, (await notebookPages(lateHistory)).length === 0);
+        script.push(entry(`late entry ${mode}`), { text: "Notebook written" });
+        await say(root(n4), "now add an entry to the notebook");
+        const late = await notebookPages(lateHistory);
+        check(`${mode}: its first write after reopening makes its page`, late.length === 1 && late[0].slug === `notebook-${(await sessionOf(plain))?.id}` && (await pageText(late[0].id)).includes(`late entry ${mode}`), late.map((x) => x.slug).join());
+        for (const page of [n1, n2, n3, n4]) await page.close();
+    }
+    await api.put(`${GALAXY}/history/set_as_current?id=${h0}`);
 
     script.push({ tool: "run_tool", args: { history_id: h0, tool_id: "cat1", inputs: { input1: { src: "hda", id: dataset } } } }, { text: "submitted the job" });
     const j = await open("/galaxyai");

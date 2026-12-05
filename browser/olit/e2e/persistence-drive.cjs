@@ -65,6 +65,67 @@ async function restart(page) {
 const deleteChats = (ids) =>
     fetch(`${STUB}/api/chat/exchanges/batch/delete`, { method: "PUT", headers: SESSION, body: JSON.stringify({ ids }) });
 
+const notebookPages = async (history) =>
+    (await (await fetch(`${STUB}/__pages`)).json()).pages.filter((p) => /^notebook-/.test(p.slug || "") && p.history_id === history);
+
+async function write(root, text) {
+    const before = await root.locator("text=/Notebook written/").count();
+    await root.locator("#input").fill(text);
+    await root.locator("#send-btn").click();
+    await root.locator("text=/Notebook written/").nth(before).waitFor({ timeout: 60000 });
+    await root.locator("#send-btn:not(.hidden)").waitFor({ timeout: 60000 });
+}
+
+async function notebooks(context, mode) {
+    const chat = mode === "chat";
+    const launch = (dataset) => (chat ? `element=1&view=chat&dataset_id=${dataset}` : `dataset_id=${dataset}&frame=1`);
+    const reopen = (id) => (chat ? `element=1&view=chat&exchange_id=${id}` : `visualization_id=${id}&frame=1`);
+    const saveOne = async (root) => {
+        if (chat) return (await save(root, chats)).writes.at(-1)?.split(" ")[1];
+        const known = new Set((await visualizations()).visualizations.map((x) => x.id));
+        return (await save(root, visualizations)).visualizations.find((x) => !known.has(x.id))?.id;
+    };
+    const documentOf = async (id) =>
+        chat ? (await chats()).chats[id]?.document : (await visualizations()).visualizations.find((x) => x.id === id)?.latest_revision?.config;
+    const history = `h-nb${mode}`;
+
+    await fetch(`${STUB}/__script?name=notebook`);
+    const a = await open(context, launch(`nb${mode}`));
+    await write(a.root, `first entry ${mode}`);
+    const [page] = await notebookPages(history);
+    check(`${mode}: the first notebook write makes the conversation's page`, (await notebookPages(history)).length === 1 && page?.content.includes(`first entry ${mode}`));
+    const saved = await saveOne(a.root);
+    check(`${mode}: the save names that page`, (await documentOf(saved))?.session?.recordPageId === page?.id, (await documentOf(saved))?.session?.recordPageId);
+
+    const b = await open(context, reopen(saved));
+    await write(b.root, `second entry ${mode}`);
+    const after = await notebookPages(history);
+    check(`${mode}: after reopening, a notebook entry updates the same page`, after.length === 1 && after[0].id === page.id && after[0].content.includes(`second entry ${mode}`), after.map((p) => p.id).join());
+
+    await b.root.locator("#reset-btn").click();
+    await b.root.locator("text=/Started a new conversation/").waitFor({ timeout: 30000 });
+    await write(b.root, `third entry ${mode}`);
+    const both = await notebookPages(history);
+    const other = both.find((p) => p.id !== page.id);
+    check(`${mode}: a new conversation makes its own page on its first write`, both.length === 2 && other?.content.includes(`third entry ${mode}`) && !both.find((p) => p.id === page.id).content.includes("third entry"), both.map((p) => p.id).join());
+
+    await fetch(`${STUB}/__script?name=plain`);
+    const lateHistory = `h-nblate${mode}`;
+    const c = await open(context, launch(`nblate${mode}`));
+    await say(c.root, `no notebook yet ${mode}`);
+    const plain = await saveOne(c.root);
+    check(`${mode}: a conversation that never wrote has no page`, (await notebookPages(lateHistory)).length === 0 && !(await documentOf(plain))?.session?.recordPageId);
+    const d = await open(context, reopen(plain));
+    await d.page.waitForTimeout(1000);
+    check(`${mode}: reopening it makes no page`, d.ready && (await notebookPages(lateHistory)).length === 0);
+    await fetch(`${STUB}/__script?name=notebook`);
+    await write(d.root, `late entry ${mode}`);
+    const late = await notebookPages(lateHistory);
+    const session = (await documentOf(plain))?.session?.id;
+    check(`${mode}: its first write after reopening makes its page`, late.length === 1 && late[0].slug === `notebook-${session}` && late[0].content.includes(`late entry ${mode}`), late.map((p) => p.slug).join());
+    await fetch(`${STUB}/__script?name=plain`);
+}
+
 (async () => {
     await fetch(`${STUB}/__script?name=plain`);
     const browser = await playwright[BROWSER].launch();
@@ -145,6 +206,8 @@ const deleteChats = (ids) =>
     const stored = after.visualizations.find((x) => x.id === vid);
     check("the next save revises the deleted visualization", after.writes.at(-1) === `PUT ${vid}` && JSON.stringify(stored?.latest_revision?.config || {}).includes("saved after the delete"));
     check("which stays deleted", stored?.deleted === true && !(await listed()).includes(vid));
+
+    for (const mode of ["chat", "visualization"]) await notebooks(context, mode);
 
     const failed = results.filter((r) => !r.ok);
     console.log(`\n${results.length - failed.length}/${results.length} checks passed`);
