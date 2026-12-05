@@ -58,6 +58,9 @@ let bootDelay = 0;          // ms the agent's user lookup waits, so a drive can 
 let galaxyUp = true;        // /api/version answers, which is what the agent probes for reachability
 let rateLimited = 0;
 let calls = 0;
+let currentHistory = "h1";
+let chatSerial = 1;
+const MAX_CHAT_SIZE = 16 * 1024 * 1024;
 const seen = [];            // every Galaxy request the agent actually made
 const cookies = [];         // each Galaxy request's URL and the session cookie it carried
 const prompts = [];         // what the agent sent us, so compaction can be checked
@@ -397,6 +400,8 @@ const server = http.createServer(async (req, res) => {
         jobState = "queued";
         rateLimited = 0;
         calls = 0;
+        currentHistory = "h1";
+        chatSerial = 1;
         for (const list of [seen, cookies, prompts, visualizationWrites, chatWrites]) list.length = 0;
         pages.clear();
         visualizations.clear();
@@ -425,6 +430,10 @@ const server = http.createServer(async (req, res) => {
     if (url.startsWith("/__forget")) {
         prompts.length = 0;
         return json(res, 200, { prompts: 0 });
+    }
+    if (url.startsWith("/__history")) {
+        currentHistory = new URL(url, "http://x").searchParams.get("id") || "h1";
+        return json(res, 200, { current: currentHistory });
     }
     if (url.startsWith("/__seen")) return json(res, 200, { seen, calls, prompts, cookies });
     if (url.startsWith("/__job")) {
@@ -699,20 +708,35 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, found);
     }
     // Chat API: only the signed-in user's chats; only chats with a document can be replaced.
+    if (req.method === "PUT" && url.split("?")[0] === "/api/chat/exchanges/batch/delete") {
+        const deleted = ((await readJson(req))?.ids || []).filter((id) => chats.delete(id));
+        chatWrites.push(...deleted.map((id) => `DELETE ${id}`));
+        return json(res, 200, { message: `Deleted ${deleted.length} exchanges` });
+    }
     if (url.startsWith("/api/chat/exchange")) {
         const [, , , , id, part] = url.split("?")[0].split("/");
         if (req.method === "POST" && url.split("?")[0] === "/api/chat/exchange") {
             const body = await readJson(req);
-            const created = `c${chats.size + 1}`;
+            if (JSON.stringify(body).length > MAX_CHAT_SIZE) return json(res, 400, { err_msg: "This conversation is too large to save." });
+            const created = `c${chatSerial++}`;
             chats.set(created, body);
             chatWrites.push(`POST ${created}`);
             return json(res, 200, { id: created });
         }
         const found = chats.get(id);
         if (!found) return json(res, 404, { err_msg: "No accessible chat exchange found with the ID provided." });
+        if (req.method === "DELETE") {
+            chats.delete(id);
+            chatWrites.push(`DELETE ${id}`);
+            return json(res, 200, { message: "Deleted" });
+        }
         if (req.method === "PUT") {
-            if (found.document === null) return json(res, 404, { err_msg: "This chat was not saved by a chat plugin." });
-            chats.set(id, await readJson(req));
+            const body = await readJson(req);
+            if (JSON.stringify(body).length > MAX_CHAT_SIZE) return json(res, 400, { err_msg: "This conversation is too large to save." });
+            if (found.document === null || found.agent_type !== body?.agent_type) {
+                return json(res, 404, { err_msg: "This chat was not saved by this chat plugin." });
+            }
+            chats.set(id, body);
             chatWrites.push(`PUT ${id}`);
             return json(res, 200, { id });
         }
@@ -732,7 +756,7 @@ const server = http.createServer(async (req, res) => {
     if (url.startsWith("/api/visualizations")) {
         const id = url.split("?")[0].split("/")[3];
         if (req.method === "GET") {
-            if (!id) return json(res, 200, [...visualizations.values()]);
+            if (!id) return json(res, 200, [...visualizations.values()].filter((v) => !v.deleted));
             const found = visualizations.get(id);
             return found ? json(res, 200, found) : json(res, 404, { err_msg: "Visualization not found" });
         }
@@ -752,6 +776,9 @@ const server = http.createServer(async (req, res) => {
         }
         const found = visualizations.get(id);
         if (!found) return json(res, 404, { err_msg: "Visualization not found" });
+        const user = /galaxysession=/.test(req.headers.cookie || "") ? "u1" : undefined;
+        if (!user || found.user_id !== user) return json(res, 403, { err_msg: "Visualization is not owned by user." });
+        found.deleted = Boolean(body.deleted || found.deleted);
         found.title = body.title || found.title;
         found.latest_revision = { config: body.config || found.latest_revision.config, title: found.title };
         return json(res, 200, { id });
@@ -768,7 +795,7 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, contents);
     }
     if (url.includes("/api/histories")) return json(res, 200, { id: "h1", name: "stub" });
-    if (url.startsWith("/history/current_history_json")) return json(res, 200, { id: "h1", name: "stub" });
+    if (url.startsWith("/history/current_history_json")) return json(res, 200, { id: currentHistory, name: "stub" });
     return json(res, 200, {});
 });
 
