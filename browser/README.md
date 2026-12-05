@@ -74,7 +74,7 @@ Galaxy is the only place a conversation is kept. Both ways Galaxy runs Olit foll
 | Without a save | a new conversation in the current history | a new conversation in the dataset's history |
 | Saved as | a Galaxy AI chat | a Galaxy visualization |
 | Lives while | Galaxy keeps the chat element: across navigation and docking, until a reload or a restart | the visualization is shown |
-| Leaving with unsaved changes | Galaxy asks before opening another chat | Galaxy asks before leaving or reloading |
+| Leaving with unsaved changes | Galaxy asks before opening another chat, reloading or closing | Galaxy asks before leaving or reloading |
 
 - **Start.** Each launch has its own worker and an empty in-memory store: no browser files, no tab
   lock, nothing from an earlier launch. With a save, the conversation is rebuilt from it;

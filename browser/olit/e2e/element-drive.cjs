@@ -130,7 +130,7 @@ const ready = (page, ms = 120000) => until(async () => /Ready\./.test(await text
     await fetch(`${STUB}/__script?name=plain`);
 
     await page.evaluate(() => document.querySelector("olit-plugin").remove());
-    check("removing it ends its worker and lets go of its storage",
+    check("removing it ends its worker and holds no lock",
         await until(async () => (await live(page)) === 0 && (await state(page)).locks.length === 0, 10000),
         JSON.stringify(await state(page)));
     check("and takes its styles from the page", (await state(page)).styles === 0, JSON.stringify(await state(page)));

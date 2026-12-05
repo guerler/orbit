@@ -3,8 +3,7 @@
 // has sent one.
 // Covers: its reports, asking without a reload or a new worker, opening a chat without a reload,
 // commands in order, a question during an answer, refusing commands from another frame, and
-// artifacts in the chat's own pane. BROWSER=firefox or webkit runs it there; the mid-answer part is
-// skipped in WebKit, which keeps no conversations in the browser.
+// artifacts in the chat's own pane. BROWSER=firefox or webkit runs it there.
 const playwright = require("playwright");
 const storedProvider = require("./stored-provider.cjs");
 const BROWSER = process.env.BROWSER || "chromium";
@@ -116,22 +115,20 @@ const ready = (frame) =>
     check("asking the second holds the first's running turn, visibly",
         /Its running turn stopped; Galaxy jobs it started are still watched\./.test(await text()), (await text()).slice(-300));
 
-    if (BROWSER !== "webkit") {
-        await fetch(`${STUB}/__script?name=slow-once`);
-        const already = await calls();
-        await command({ type: "ask", question: "answer slowly" });
-        check("the answer is in flight", await until(async () => (await calls()) > already));
-        await command({ type: "ask", question: "the next question" });
-        check("a question during an answer is answered in a new conversation",
-            await until(async () => /the next question[\s\S]*The answer after the reload\./.test(await text()), 60000),
-            (await text()).slice(-300));
-        check("it says the running turn stopped", /Its running turn stopped/.test(await text()));
-        await new Promise((r) => setTimeout(r, 3000));
-        check("the held answer never shows", !/the abandoned answer/.test(await text()));
-        const idle = await until(() => frame.locator("#send-btn").evaluate((b) => !b.classList.contains("hidden")), 30000);
-        check("Send is available", idle);
-        await fetch(`${STUB}/__script?name=plain`);
-    }
+    await fetch(`${STUB}/__script?name=slow-once`);
+    const already = await calls();
+    await command({ type: "ask", question: "answer slowly" });
+    check("the answer is in flight", await until(async () => (await calls()) > already));
+    await command({ type: "ask", question: "the next question" });
+    check("a question during an answer is answered in a new conversation",
+        await until(async () => /the next question[\s\S]*The answer after the reload\./.test(await text()), 60000),
+        (await text()).slice(-300));
+    check("it says the running turn stopped", /Its running turn stopped/.test(await text()));
+    await new Promise((r) => setTimeout(r, 3000));
+    check("the held answer never shows", !/the abandoned answer/.test(await text()));
+    const idle = await until(() => frame.locator("#send-btn").evaluate((b) => !b.classList.contains("hidden")), 30000);
+    check("Send is available", idle);
+    await fetch(`${STUB}/__script?name=plain`);
 
     // Commands only come from Galaxy's element events: a message from another frame is ignored.
     const asked = (await host()).reports.length;
