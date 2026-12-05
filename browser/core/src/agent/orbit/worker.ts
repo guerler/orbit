@@ -518,7 +518,7 @@ async function boot(request: OpenRequest, started: { generation: number; attempt
     throw err;
   }
   runtime = opened;
-  if (!request.saved) await carryOverEarlier(request, brand, user);
+  if (!request.saved && !request.inMemory) await carryOverEarlier(request, brand, user);
   if (request.saved) {
     const { document, id } = request.saved;
     let problem: string | undefined;
@@ -526,7 +526,10 @@ async function boot(request: OpenRequest, started: { generation: number; attempt
       problem = String((e as Error)?.message ?? e);
       return undefined;
     });
-    if (opened) return begin(opened, "resume", unkept);
+    if (opened) {
+      await runtime.hold([opened]);
+      return begin(opened, "resume", unkept);
+    }
     // The save in Galaxy is left as it is; the history starts afresh here.
     const placement = {
       historyId: document.history_id ?? request.placement.historyId,
@@ -541,7 +544,7 @@ async function boot(request: OpenRequest, started: { generation: number; attempt
   let records: RecordSummary[] = [];
   let recordsProblem: string | undefined;
   try {
-    const historyId = request.placement.historyId;
+    const historyId = request.inMemory ? undefined : request.placement.historyId;
     records = historyId ? await recordsOn(runtime.galaxy, historyId) : [];
   } catch (e) {
     recordsProblem = String((e as Error)?.message ?? e);

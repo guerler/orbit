@@ -3,8 +3,6 @@
 // rendered every stored artifact in order, so the oldest sat on top. Unit tests cover the
 // choice of artifact; only this tier runs both paths against the same stored document.
 const { chromium } = require("playwright");
-// Keyed on a history the way Galaxy supplies one: without it nothing persists and there is
-// nothing to restore.
 const APP = (process.env.APP_URL || "http://localhost:5173/") + "?dataset_id=d1";
 const STUB = "http://127.0.0.1:8099";
 
@@ -19,8 +17,20 @@ const cardTitles = (p) =>
         [...document.querySelectorAll("#artifact-content .artifact-card-title")].map((e) => e.textContent),
     );
 
-/** The page says so when it is not keeping the conversation, and nothing could survive a reload. */
-const durable = (p) => p.evaluate(() => !/can't keep conversations/i.test(document.body.innerText));
+async function reopenSaved(page) {
+    const stored = async () => (await fetch(`${STUB}/__visualizations`)).json();
+    const known = new Set((await stored()).visualizations.map((v) => v.id));
+    await page.click("#save-btn:not([disabled])", { timeout: 30000 });
+    let made;
+    for (let i = 0; i < 40 && !made; i++) {
+        made = (await stored()).visualizations.find((v) => !known.has(v.id));
+        if (!made) await new Promise((r) => setTimeout(r, 250));
+    }
+    await page.goto(`${process.env.APP_URL || "http://localhost:5173/"}?visualization_id=${made?.id}`, {
+        waitUntil: "domcontentloaded",
+    });
+    return made;
+}
 
 const boot = (page) =>
     page
@@ -43,7 +53,9 @@ const titled = (page, title) =>
 
 (async () => {
     const browser = await chromium.launch();
-    const page = await browser.newPage({ viewport: { width: 1100, height: 900 } });
+    const context = await browser.newContext({ viewport: { width: 1100, height: 900 } });
+    await context.addCookies([{ name: "galaxysession", value: "e2e", url: process.env.APP_URL || "http://localhost:5173/" }]);
+    const page = await context.newPage();
     const logs = [];
     page.on("console", (m) => logs.push(`[${m.type()}] ${m.text()}`));
     page.on("pageerror", (e) => logs.push(`[pageerror] ${e.message}`));
@@ -79,13 +91,10 @@ const titled = (page, title) =>
     check("a live turn shows only what it just produced",
         (await cardTitles(page)).join(",") === "Second Chart", (await cardTitles(page)).join(", "));
 
-    check("the conversation is kept in the browser's files, so restore has a choice to get wrong",
-        await durable(page));
-
     // Reopening the saved session: the agent and every in-memory array are replaced, so the
-    // pane is filled from the stored document alone.
-    await page.goto(APP, { waitUntil: "domcontentloaded" });
-    check("the agent comes back after the reload", await boot(page));
+    // pane is filled from the saved document alone.
+    check("the conversation is saved", !!(await reopenSaved(page)));
+    check("the agent comes back on the save", await boot(page));
 
     const restored = await titled(page, "Second Chart");
     const titles = await cardTitles(page);

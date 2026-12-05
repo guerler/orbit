@@ -80,7 +80,7 @@ export interface SessionStore {
    * Store name. Saves are keyed by name and id, since two stores can use the same id.
    */
   kind: string;
-  save(document: SessionDocument, id?: string): Promise<string>;
+  save(document: SessionDocument, id?: string, signal?: AbortSignal): Promise<string>;
   /** Whether the conversation as it stands is saved, for a host that asks before closing. */
   savedState(saved: boolean): void;
   /** Said once a save succeeds. */
@@ -117,6 +117,7 @@ export interface OrbitBrowserOptions {
   /** The same brand as the flavor's worker, whose stored state the page reads under it. */
   brand?: Brand;
   pool?: string;
+  inMemory?: boolean;
   signal?: AbortSignal;
 }
 
@@ -434,6 +435,7 @@ export async function mountOrbitBrowser(
     config: workerConfig(),
     placement: { historyId: launch.historyId, datasetId: config.dataset_id },
     ...(options.pool ? { pool: options.pool } : {}),
+    ...(options.inMemory ? { inMemory: true } : {}),
     ...(launch.saved ? { saved: { ...launch.saved, id: keptAs(launch.saved.id) } } : {}),
   };
 
@@ -507,7 +509,7 @@ export async function mountOrbitBrowser(
           launch.savedProblem ??
           (message.savedProblem &&
             `Could not open the saved conversation (${briefly(message.savedProblem)}). This is a ` +
-              "new conversation, and Save stores it as a new one; the saved one is unchanged."),
+              "new conversation, and Save stores it as a new one."),
         saved: !!launch.saved && !message.savedProblem,
         restored: view.turns > 0,
         continuing,
@@ -620,7 +622,7 @@ export async function mountOrbitBrowser(
     let id: string | undefined;
     try {
       exported = await agent.export("");
-      id = await sessions!.save(exported, savedId);
+      id = await sessions!.save(exported, savedId, mounted.signal);
     } catch (e) {
       // The conversation itself is untouched; only the save failed.
       console.error(`[${brand.id}] could not save the session`, e);
@@ -718,8 +720,7 @@ export async function mountOrbitBrowser(
     sessions?.savedState(true);
     el.artifactContent.innerHTML = "";
     afterReset =
-      "Started a new conversation. The previous one can't be reopened here unless you saved it; " +
-      "its notebook is unchanged." +
+      "Started a new conversation." +
       (holding ? " Its running turn stopped; Galaxy jobs it started are still watched." : "");
     agent.reset();
   }

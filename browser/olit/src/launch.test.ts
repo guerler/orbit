@@ -173,11 +173,12 @@ describe("saving through the store", () => {
   });
 });
 
-describe("the browser files a mode keeps", () => {
-  it("gives the chat its own pool and leaves other stores on the brand's", () => {
-    const chat = store(async () => null).definition;
-    const visualization = store(async () => null).definition;
-    expect(options({ ...chat, kind: "chat" }, {}).pool).toBe("olit-chat");
-    expect(options({ ...visualization, kind: "visualization" }, {}).pool).toBeUndefined();
+describe("where a mode keeps its state", () => {
+  it("keeps both modes in memory, in no pool of browser files", () => {
+    for (const kind of ["chat", "visualization"]) {
+      const shell = options({ ...store(async () => null).definition, kind }, {});
+      expect(shell.inMemory).toBe(true);
+      expect(shell.pool).toBeUndefined();
+    }
   });
 });

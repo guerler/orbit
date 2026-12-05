@@ -118,7 +118,6 @@ export const chats: Store = {
     savedNote: "Saved. Open it from your chats on any device.",
     label: "Save this conversation to reopen it on any device",
     keepHint: "Save it to keep it.",
-    reopenHint: "To reopen a saved conversation, open it from your chats.",
   },
   connect(galaxy: Galaxy): Saves {
     async function create(payload: object): Promise<string> {
@@ -145,7 +144,7 @@ export const chats: Store = {
         }
         return found;
       },
-      async save(document, id) {
+      async save(document, id, signal) {
         const messages = turnsOf(document.entries);
         if (!messages.length) {
           throw new Error("there is nothing to save before the first question");
@@ -157,7 +156,8 @@ export const chats: Store = {
           saved = await galaxy.put(`api/chat/exchange/${segment(id)}`, payload).then(
             () => id,
             (e) => {
-              if (e instanceof HttpError && e.status === 404) return create(payload);
+              if (e instanceof HttpError && e.status === 404 && !signal?.aborted)
+                return create(payload);
               throw e;
             },
           );

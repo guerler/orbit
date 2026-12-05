@@ -61,7 +61,7 @@ GALAXY_ROOT=http://127.0.0.1:8099 LLM_PROVIDER=ollama LLM_ROOT=http://127.0.0.1:
 await http://localhost:5173/ 40 /tmp/olit-e2e-dev.log "$!"
 
 ran=""
-for d in confirm session reload tabs unsaved-visualization approval-gate ratelimit visualization-artifact artifact-survives-switch artifact-restore-newest run-python; do
+for d in confirm session unsaved-visualization approval-gate ratelimit visualization-artifact artifact-survives-switch artifact-restore-newest run-python; do
     ran="$ran $d"
     curl -sf -o /dev/null http://127.0.0.1:8099/__reset
     if LLM_CONTEXT_WINDOW=64000 node "olit/e2e/$d-drive.cjs" > "/tmp/olit-e2e-$d.log" 2>&1; then
@@ -85,6 +85,15 @@ if node e2e/bare-drive.cjs > /tmp/olit-e2e-bare.log 2>&1; then
 else
     failed bare /tmp/olit-e2e-bare.log
 fi
+for d in reload tabs recovery; do
+    ran="$ran $d"
+    curl -sf -o /dev/null http://127.0.0.1:8099/__reset
+    if APP_URL=http://localhost:5174/ node "e2e/$d-drive.cjs" > "/tmp/olit-e2e-$d.log" 2>&1; then
+        graded "$d" "/tmp/olit-e2e-$d.log"
+    else
+        failed "$d" "/tmp/olit-e2e-$d.log"
+    fi
+done
 
 # The built bundle, served the way Galaxy serves it: the stub renders the host page and
 # the plugin static path, so these drivers get the credentials modal and the agent both.
@@ -94,7 +103,7 @@ if ! env -u LLM_PROVIDER -u LLM_ROOT -u LLM_MODEL -u LLM_KEY npm run build > /tm
     exit 1
 fi
 
-for d in credentials artifact-pane artifact-resize provider-switch galaxy-boot galaxy-frame saved-visualization saved-session chat-lifecycle element unsaved-changes recovery reset python-isolation; do
+for d in credentials artifact-pane artifact-resize provider-switch galaxy-boot galaxy-frame saved-visualization saved-session chat-lifecycle element unsaved-changes reset python-isolation; do
     ran="$ran $d"
     curl -sf -o /dev/null http://127.0.0.1:8099/__reset
     if node "olit/e2e/$d-drive.cjs" > "/tmp/olit-e2e-$d.log" 2>&1; then

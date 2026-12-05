@@ -383,7 +383,7 @@ describe("a save that Galaxy answers late", () => {
       galaxy: { connected: true },
       savedProblem: "broken",
     } as unknown as WorkerMessage);
-    expect(container.textContent).toContain("the saved one is unchanged");
+    expect(container.textContent).toContain("Save stores it as a new one.");
     worker.say(snapshot("first question"));
     container.querySelector<HTMLButtonElement>("#save-btn")!.click();
     const exported = await sent(worker, "export");

@@ -28,7 +28,6 @@ export const visualizations: Store = {
     savedNote: "Saved. Open it from Galaxy's visualizations on any device.",
     label: "Save this conversation to Galaxy to reopen it on any device",
     keepHint: "Save it to Galaxy to keep it.",
-    reopenHint: "To reopen a saved conversation, open it from Galaxy's visualizations.",
   },
   connect(galaxy: Galaxy): Saves {
     return {

@@ -1,4 +1,4 @@
-// Tests Olit as Galaxy AI's olit-plugin element: reopening a saved chat after a reload and on another
+// Tests Olit as Galaxy AI's olit-plugin element: a reload starts anew, a saved chat reopens on another
 // machine, where saving again must replace that chat. Also covers chats saved without a session,
 // `question`, switching chats without a page reload, and the reported chat id.
 const playwright = require("playwright");
@@ -77,7 +77,7 @@ async function save(frame) {
 
     check("saving reports the new chat id", (await shown(first.page)) === id, JSON.stringify((await hosted(first.page)).reports));
 
-    // A reload restores the conversation this browser kept, still as that chat.
+    // Galaxy keeps the chat: a reload without its id starts a new conversation and keeps nothing.
     await first.page.reload({ waitUntil: "domcontentloaded" });
     const reloaded = await first.page
         .locator("olit-plugin")
@@ -85,12 +85,15 @@ async function save(frame) {
         .first()
         .waitFor({ timeout: 120000 })
         .then(() => true, () => false);
-    check("a reload restores the saved chat as that chat", reloaded && (await shown(first.page)) === id,
+    const reloadedText = await first.frame.locator("#messages").innerText();
+    check("Olit is ready after the reload", reloaded, reloadedText.replace(/\s+/g, " ").slice(0, 200));
+    check("a reload starts a new conversation", (await shown(first.page)) === null,
         JSON.stringify((await hosted(first.page)).reports));
-    await say(first.frame, "a turn after the reload");
-    const resaved = await save(first.frame);
-    check("saving after the reload replaces that chat", resaved.writes.at(-1) === `PUT ${id}`,
-        JSON.stringify(resaved.writes.slice(-2)));
+    check("without the earlier turns", !reloadedText.includes("remember the saved session marker"),
+        reloadedText.replace(/\s+/g, " ").slice(0, 200));
+    const afterReload = await stored();
+    check("and leaves the saved chat as it was", afterReload.writes.at(-1) === `POST ${id}`,
+        JSON.stringify(afterReload.writes.slice(-2)));
 
     const second = await machine(browser, `${HOST}?exchange_id=${id}&element=1&view=chat`);
     check("the second machine boots on the saved chat", second.ready);

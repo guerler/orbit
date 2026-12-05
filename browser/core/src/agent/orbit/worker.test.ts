@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { text, toolCall } from "../fake-model";
 
 const recordFailure = vi.hoisted(() => ({ next: false }));
+const jobStart = vi.hoisted(() => ({ state: "running" }));
 
 vi.mock("../records", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../records")>();
@@ -47,7 +48,7 @@ function galaxy(
   let waiting = 0;
   let jobHold: Promise<void> | undefined;
   let jobAsked = 0;
-  const job = { state: "running" };
+  const job = { state: jobStart.state };
   const handle = async (request: Request): Promise<Response> => {
     const url = new URL(request.url);
     const path = url.pathname;
@@ -131,6 +132,7 @@ async function worker(
   config: Record<string, unknown> = {},
   seed: Parameters<typeof galaxy>[0] = [],
   flavor: object = {},
+  request: Record<string, unknown> = {},
 ) {
   vi.resetModules();
   const fake = galaxy(seed);
@@ -169,6 +171,7 @@ async function worker(
         ...config,
       },
       placement: { historyId: "h1" },
+      ...request,
     },
   });
   await vi.waitFor(
@@ -179,6 +182,7 @@ async function worker(
 }
 
 afterEach(async () => {
+  jobStart.state = "running";
   // A worker left running would make its later calls through the next case's fetch stub, taking
   // that case's scripted answers and posting into its page.
   const { stopOrbitWorker } = await import("./worker");
@@ -279,6 +283,77 @@ describe("the Orbit worker", { timeout: 30_000 }, () => {
       expect(made.slug).not.toBe(`notebook-${SESSION_A}`);
       expect(made.history_id).toBe("h1");
       expect(fake.puts).not.toContain("page-old");
+    });
+  });
+
+  describe("kept in memory for a host that keeps the saves", () => {
+    const runEnded = (posted: Message[]) =>
+      posted.some(
+        (m) =>
+          m.type === "events" &&
+          (m.events as Array<{ type: string }>).some((e) => e.type === "run_end"),
+      );
+
+    it("offers no earlier records and starts a new conversation", async () => {
+      const seed = [
+        {
+          id: "page-old",
+          slug: "notebook-4f2a9c1b-7d3e-4a21-9f00-1b2c3d4e5f60",
+          content: "Earlier analysis notes.",
+        },
+      ];
+      const { seen } = await worker([], undefined, undefined, seed, {}, { inMemory: true });
+      expect(seen("recoverable")).toEqual([]);
+      expect(seen("ready")).toHaveLength(1);
+    });
+
+    it.each([
+      ["finishes after the reopen", "running"],
+      ["had finished before the reopen", "ok"],
+    ])("reopens a save held: a job that %s waits for the user", async (_when, stateAtOpen) => {
+      const first = await worker(
+        [
+          () => toolCall("run_tool", { history_id: "h1", tool_id: "cat1", inputs: {} }),
+          () => text("submitted"),
+        ],
+        ["llm", "read", "write"],
+        { poll_ms: 5 },
+        [],
+        {},
+        { inMemory: true },
+      );
+      first.send({ type: "submit", text: "run cat on it" });
+      await vi.waitFor(() => expect(runEnded(first.posted)).toBe(true), { timeout: 10_000 });
+      first.send({ type: "export", id: 1, title: "" });
+      await vi.waitFor(() => expect(first.seen("reply")).toHaveLength(1), { timeout: 10_000 });
+      const document = first.seen("reply")[0].value as { session: { recordPageId?: string } };
+      expect(document.session.recordPageId).toBeTruthy();
+      const pages = [...first.fake.pages.values()];
+      const { stopOrbitWorker } = await import("./worker");
+      await stopOrbitWorker();
+
+      jobStart.state = stateAtOpen;
+      const { fake, send, seen, posted, prompts } = await worker(
+        [() => text("checked")],
+        ["llm", "read", "write"],
+        { poll_ms: 5 },
+        pages,
+        {},
+        { inMemory: true, saved: { id: "chat/c1", document } },
+      );
+      fake.job.state = "ok";
+      await vi.waitFor(() => expect(seen("settled")).toHaveLength(1), { timeout: 10_000 });
+      await vi.waitFor(
+        () => expect(posted.some((m) => m.type === "held" && m.held === "paused")).toBe(true),
+        { timeout: 10_000 },
+      );
+      await new Promise((r) => setTimeout(r, 100));
+      expect(prompts).toEqual([]);
+
+      send({ type: "submit", text: "continue" });
+      await vi.waitFor(() => expect(prompts).toHaveLength(1), { timeout: 10_000 });
+      expect(prompts[0]).toContain("[Orbit automatic Galaxy follow-up]");
+      expect(prompts[0]).toContain(JOB);
     });
   });
 

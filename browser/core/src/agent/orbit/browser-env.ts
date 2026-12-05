@@ -36,7 +36,8 @@ export const browserEnv: OrbitWorkerEnv = {
   base: () => self.location.href,
   python: (request) => browserPython(request.pyodideURL),
   keep: async (brand, user, request) => {
-    if (user === undefined) return { storage: new MemoryStorage(), ledger: createMemoryLedger() };
+    if (user === undefined || request.inMemory)
+      return { storage: new MemoryStorage(), ledger: createMemoryLedger() };
     // The file pool is one per origin, whichever Galaxy user opens it, so the tab lock is too.
     const pool = request.pool ?? brand.id;
     await holdStorage(`${pool}:storage`, {

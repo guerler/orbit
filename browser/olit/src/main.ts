@@ -16,6 +16,7 @@ async function seedDevIncoming(container: HTMLElement): Promise<void> {
   const pageUrl = new URL(window.location.href);
   container.dataset.incoming = JSON.stringify({
     root: "/",
+    visualization_id: pageUrl.searchParams.get("visualization_id") || undefined,
     visualization_config: {
       dataset_id: pageUrl.searchParams.get("dataset_id") || undefined,
       settings: {},

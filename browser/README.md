@@ -31,29 +31,77 @@ its chat proxy); a current Chrome or Firefox (Safari is untested).
    kept for this tab only, and Olit sends it only to the provider. Like anything a Galaxy page
    keeps, other code running on Galaxy's pages in that tab can read it.
 
-Olit keeps its conversation in the browser's private file system, so a reload continues where you
-left off; a private window keeps it in memory and says so. **Save** stores the conversation in
-Galaxy as a visualization you can reopen anywhere, and the analysis record is a page attached to
-the history.
+Galaxy keeps Olit's conversations: **Save** stores one in Galaxy, as a chat in Galaxy AI or as a
+visualization, and reopening it there continues it. A conversation that is not saved lasts as
+long as the page that shows it. The analysis record is a page attached to the history.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
+    Host["Galaxy AI panel or visualization"] -- "saved id, or none" --> UI
     UI["Chat UI (from Orbit)"] --> Agent["Agent (pi-durable, Web Worker)"]
-    Agent --> Ops["galaxy-ops"] --> Galaxy["Galaxy API"]
+    Agent --> State["Runtime state (memory, this page only)"]
+    UI -- "Save: the whole conversation" --> Saves
+    Saves -- "Reopen: rebuilt into new runtime state, held" --> State
+    State -- "Watch: in-flight work" --> Record
+    Agent --> Ops["galaxy-ops"] --> API
+    Agent --> Record
     Agent --> Python["Pyodide (isolated worker)"]
     Agent --> Model["LLM provider"]
-    Agent --> Storage["Browser storage (OPFS)"]
-    Agent --> Record["Record page in Galaxy"]
+    subgraph Galaxy
+        Saves["Saved conversations (chats, visualizations)"]
+        Record["Record page"]
+        API["Galaxy API"]
+    end
 ```
 
-- The agent runs on [pi-durable](https://github.com/earendil-works/pi): conversations, runs and
-  submitted Galaxy work are committed to SQLite in the browser, so they survive a reload.
+- The agent runs on [pi-durable](https://github.com/earendil-works/pi). In Galaxy its store is in
+  memory: it holds the conversation, its runs and the Galaxy work it follows while the page shows
+  it, and goes with the page.
 - Galaxy operations come from `@galaxyproject/galaxy-ops`, the same operations galaxy-mcp serves,
   described to the model as galaxy-mcp describes them.
 - Python runs in its own worker with an opaque origin: it has no Galaxy session, no page storage
   and no model key.
+
+### Persistence
+
+Galaxy is the only place a conversation is kept. Both ways Galaxy runs Olit follow the same rules:
+
+| | Galaxy AI (chat) | Visualization |
+| --- | --- | --- |
+| Opened on | a saved chat (`exchange_id`) or nothing | a saved visualization (`visualization_id`) or a dataset |
+| Without a save | a new conversation in the current history | a new conversation in the dataset's history |
+| Saved as | a Galaxy AI chat | a Galaxy visualization |
+| Lives while | Galaxy keeps the chat element: across navigation and docking, until a reload or a restart | the visualization is shown |
+| Leaving with unsaved changes | Galaxy asks before opening another chat | Galaxy asks before leaving or reloading |
+
+- **Start.** Each launch has its own worker and an empty in-memory store: no browser files, no tab
+  lock, nothing from an earlier launch. With a save, the conversation is rebuilt from it;
+  otherwise it is new.
+- **Save.** Only on **Save**, which writes the whole conversation to Galaxy. Saving again
+  replaces that save; a save that is gone by then is stored as a new one.
+- **Reopen.** The save holds the transcript (with compaction), the history, dataset and record
+  page it is bound to, and its usage. Artifacts come from the transcript. Galaxy work the
+  conversation submitted is followed from its record page, which lives in Galaxy and is updated
+  when work is submitted, not when the conversation is saved. Reopening looks at that work again
+  and updates the record, but starts nothing: results that arrived meanwhile wait for the user's
+  next message, as after **Stop**.
+- **Delete.** Deleting a save in Galaxy deletes the save. If it is the one this page shows, Galaxy
+  AI starts a new conversation in its place. Other tabs keep running what they opened, in their
+  own memory. If one of them saves it again, a deleted chat is stored as a new chat, and a deleted
+  visualization takes the save as a new revision and stays deleted.
+- **End.** Closing, reloading or leaving the page ends the worker, its Python worker and their
+  memory. Unsaved changes are lost; Galaxy jobs keep running and stay in the record.
+- **History.** A conversation stays in the history it started in, or the one its save names.
+  Switching Galaxy's current history does not move it, and **New** starts the next conversation in
+  that same history. A launch without a save, after a reload or a restart, starts in the history
+  that is current then.
+- **Tabs.** Each tab runs its own conversation. Two tabs can open the same save; the one that saves
+  last replaces it, as for any Galaxy visualization.
+
+Outside Galaxy (the core on its own, which the `bare` flavor tests), the browser still keeps the
+conversation in its private file system and a reload continues it.
 
 The code is two packages. `@galaxyproject/orbit-browser` (`core/`) is Orbit's shell for the
 browser: the agent, its providers, the chat and artifact panes and the Galaxy transport. Olit

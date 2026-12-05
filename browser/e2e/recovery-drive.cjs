@@ -3,12 +3,11 @@
 // brings back the session's identity and record, and the record reaches the model as it always
 // does, while the conversation itself, which was lost with the browser, stays lost.
 const playwright = require("playwright");
-const storedProvider = require("./stored-provider.cjs");
 const BROWSER = process.env.BROWSER || "chromium";
 const STUB = "http://127.0.0.1:8099";
 // The heading of the record the brain puts before the user's message.
 const RECORD_HEADING = "## Notebook (project log)";
-const LAUNCH = `${STUB}/plugins/visualizations/olit?dataset_id=drecover&frame=1`;
+const LAUNCH = process.env.APP_URL || "http://localhost:5174/";
 
 const results = [];
 function check(name, ok, detail) {
@@ -19,10 +18,8 @@ function check(name, ok, detail) {
 /** A fresh browser profile, so nothing of an earlier session is stored: another machine. */
 async function machine(browser) {
     const page = await (await browser.newContext()).newPage();
-    await storedProvider(page, { provider: "openrouter", baseUrl: `${STUB}/v1`, apiKey: "sk-or-v1-stubkeystubkey", model: "stub-model" });
     await page.goto(LAUNCH, { waitUntil: "domcontentloaded" });
-    const frame = page.frameLocator("#galaxy_visualization");
-    return { page, frame };
+    return { page, frame: page };
 }
 
 const shown = (frame, pattern, ms = 120000) =>
@@ -39,7 +36,7 @@ const shown = (frame, pattern, ms = 120000) =>
     check("the session writes its record", await shown(first.frame, "Noted in the record.", 60000));
     const record = (await (await fetch(`${STUB}/__pages`)).json()).pages.find((p) => /^notebook-/.test(p.slug));
     check("the record is attached to the history the session was started on",
-        record?.history_id === "h-drecover", JSON.stringify(record && { slug: record.slug, history: record.history_id }));
+        record?.history_id === "h1", JSON.stringify(record && { slug: record.slug, history: record.history_id }));
 
     await fetch(`${STUB}/__script?name=plain`);
     await fetch(`${STUB}/__forget`);

@@ -18,14 +18,14 @@ export interface Saves {
    * another user's save.
    */
   load(id: string): Promise<Opened | null>;
-  /** Creates a save, or replaces the one at `id`, and returns its id. */
-  save(document: SessionDocument, id?: string): Promise<string>;
+  /** Creates a save, or replaces the one at `id`, and returns its id. Once `signal` aborts, a save gone from `id` is not created anew. */
+  save(document: SessionDocument, id?: string, signal?: AbortSignal): Promise<string>;
 }
 
 export interface Store {
   /** Store name; this browser keys its saves by it. */
   kind: string;
   /** Text the page shows about saving. */
-  wording: Pick<SessionStore, "savedNote" | "label" | "keepHint" | "reopenHint">;
+  wording: Pick<SessionStore, "savedNote" | "label" | "keepHint">;
   connect(galaxy: Galaxy): Saves;
 }

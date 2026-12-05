@@ -74,6 +74,14 @@ describe("a saved Olit chat", () => {
     expect(await saved.save(document(), "gone")).not.toBe("gone");
   });
 
+  it("is not saved as a new chat once the page that saves it has ended", async () => {
+    const { rows, saved } = fakeGalaxy();
+    const ended = new AbortController();
+    ended.abort();
+    await expect(saved.save(document(), "gone", ended.signal)).rejects.toThrow();
+    expect(rows.size).toBe(0);
+  });
+
   it("opens a chat without a session from its questions and answers", async () => {
     const { rows, saved } = fakeGalaxy();
     rows.set("g1", {

@@ -101,12 +101,13 @@ async function connect(page) {
     await waitFor(p, () => !document.querySelector("#send-btn").classList.contains("hidden"), 120000);
     await p.screenshot({ path: `${OUT}/g2-approved.png` });
 
-    // ---- the history from data-incoming keys the session ----------------------
+    // ---- Galaxy keeps conversations: a reload starts a new one ------------------
     await p.reload({ waitUntil: "domcontentloaded" });
-    const resumed = await waitFor(p, () => /restored this history/i.test(document.body.innerText), 300000);
-    check("the history in data-incoming restores the conversation", resumed);
-    check("the restored turns come back with it", /delete my history/i.test(await p.evaluate(() => document.body.innerText)));
-    await p.screenshot({ path: `${OUT}/g3-resumed.png` });
+    const rebooted = await waitFor(p, isReady, 300000);
+    const text = await p.evaluate(() => document.body.innerText);
+    check("a reload starts a new conversation", rebooted && !/restored this history/i.test(text));
+    check("the earlier turns stay out of it", !/delete my history/i.test(text));
+    await p.screenshot({ path: `${OUT}/g3-reloaded.png` });
 
     const failed = results.filter((r) => !r.ok);
     if (failed.length) console.log("\n" + logs.slice(-20).join("\n"));

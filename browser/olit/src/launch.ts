@@ -44,14 +44,14 @@ export function shellOptions(
     createWorker: () => new Worker(new URL("./worker.ts", import.meta.url), { type: "module" }),
     ...OLIT_ARTIFACTS,
     brand: OLIT_BRAND,
-    ...(store.kind === "chat" ? { pool: `${OLIT_BRAND.id}-chat` } : {}),
+    inMemory: true,
     launch: (galaxy) => {
       saves = store.connect(galaxy);
       return launch(galaxy, saves, request);
     },
     sessions: {
       kind: store.kind,
-      save: (document, id) => saves!.save(document, id),
+      save: (document, id, signal) => saves!.save(document, id, signal),
       ...report,
       ...store.wording,
     },
@@ -94,8 +94,8 @@ async function launch(
     context = await fresh(galaxy, datasetId);
     if (problem) {
       context.savedProblem =
-        `Could not open saved conversation ${savedId} (${problem}). This is the history's ` +
-        "conversation in this browser instead, and Save stores it as a new one.";
+        `Could not open saved conversation ${savedId} (${problem}). This is a new conversation ` +
+        "instead, and Save stores it as a new one.";
     }
   }
   return question ? { ...context, ask: question } : context;

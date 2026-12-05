@@ -23,6 +23,7 @@ export interface OpenRequest {
   /** Take the conversation over from the tab that has it open. */
   steal?: boolean;
   pool?: string;
+  inMemory?: boolean;
 }
 
 /** Why follow-ups are waiting for the user, when they are. */
