@@ -714,7 +714,7 @@ describe("get_visualization_options", () => {
     const plugin = { ...IGV, settings: [source] };
     const absent = (
       parametersSchema(plugin as never).properties as Json
-    ).settings.properties.source.oneOf.find((branch: Json) => !("origin" in branch.properties));
+    ).settings.properties.source.oneOf.find((branch: Json) => !branch.required?.includes("origin"));
     expect(absent.properties.genome.gx_type).toBe("gx_data_table");
     for (const config of [undefined, { settings: { source: {} } }]) {
       const out = await options({ parameter: "settings.source.genome", config }, undefined, plugin);
