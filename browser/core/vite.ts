@@ -279,7 +279,6 @@ const workerLicenses: Plugin = {
 
 const LICENSES = fileURLToPath(new URL("./licenses", import.meta.url));
 const FONTS = fileURLToPath(new URL("../../app/src/renderer/assets/fonts", import.meta.url));
-const ES_TOOLKIT = path.dirname(createRequire(import.meta.url).resolve("es-toolkit/package.json"));
 const SKILLS_LICENSE = fileURLToPath(
   new URL("../../extensions/orbit/vendor/skills/skills/LICENSE", import.meta.url),
 );
@@ -292,7 +291,9 @@ const copyLicenses: Plugin = {
     for (const font of ["inter", "jetbrains-mono"]) {
       fs.copyFileSync(path.join(FONTS, font, "OFL.txt"), path.join(dest, `${font}-OFL.txt`));
     }
-    fs.copyFileSync(path.join(ES_TOOLKIT, "NOTICE"), path.join(dest, "es-toolkit-NOTICE"));
+    const mermaid = createRequire(import.meta.url).resolve("mermaid/package.json");
+    const esToolkit = path.dirname(createRequire(mermaid).resolve("es-toolkit/package.json"));
+    fs.copyFileSync(path.join(esToolkit, "NOTICE"), path.join(dest, "es-toolkit-NOTICE"));
     // The galaxy-skills corpus ships beside the worker.
     fs.copyFileSync(SKILLS_LICENSE, path.join(dest, "galaxy-skills-LICENSE"));
   },
