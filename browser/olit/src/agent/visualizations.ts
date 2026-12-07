@@ -324,10 +324,11 @@ async function getVisualizationDetails(galaxy: Galaxy, a: Json): Promise<unknown
       "parameter's path is its property names joined by dots, such as `settings.source.genome` " +
       "or `tracks.<name>`. " +
       "For a property with `gx_source`, list its options with get_visualization_options, naming " +
-      'the property by its path, and pass the chosen id, as {"id": ...} where it stores an ' +
-      "object; the server stores the whole entry. A conditional's `oneOf` has one branch per " +
-      "case, chosen by its test parameter, and one without it: leaving the test parameter out " +
-      "selects the case its `default` names. " +
+      'the property by its path, and pass the chosen id: as {"id": ...} where its `type` is ' +
+      '"object", for which the server stores the whole entry, and as the id itself where its ' +
+      '`type` is "string". ' +
+      "A conditional's `oneOf` has one branch per case, chosen by its test parameter; leaving " +
+      "the test parameter out selects the case its `default` names. " +
       "Pass `settings` and `tracks` to show_visualization or save_visualization; both take the " +
       "same config.",
   };

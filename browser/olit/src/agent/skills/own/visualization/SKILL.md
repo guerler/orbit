@@ -80,11 +80,11 @@ anything, the way `get_tool_details` comes before `run_tool`.
 they come from a remote list, a Galaxy data table or the history. Name the property by its path,
 the property names joined by dots, such as `settings.source.genome` or `tracks.<name>`; it takes
 the path, not the `gx_source` itself. Choose an option by its id, as Galaxy's form does: pass
-`{"id": ...}` where the input stores an object and the id itself where it stores a string, and the
-server stores the whole entry it names.
+`{"id": ...}` where the input stores an object, for which the server stores the whole entry, and
+the id itself where it stores a string.
 
-A conditional is a `oneOf` with one branch per case, chosen by its test parameter, and one branch
-without it: leaving the test parameter out selects the case its `default` names. Where a path
+A conditional is a `oneOf` with one branch per case, chosen by its test parameter; leaving the test
+parameter out selects the case its `default` names. Where a path
 crosses a conditional, pass `config` in the shape `save_visualization` takes: the test parameter
 in it says which case is in play, so the same name under two conditionals stays distinct.
 
