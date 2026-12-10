@@ -327,7 +327,7 @@ async function getVisualizationDetails(galaxy: Galaxy, a: Json): Promise<unknown
       "For a property with `gx_source`, list its options with get_visualization_options, naming " +
       'the property by its path, and pass the chosen id: as {"id": ...} where it accepts an ' +
       "object, for which the server stores the whole entry, and as the id itself where it " +
-      "accepts a string. An input left out, or null, takes its default. " +
+      "accepts a string. An input left out, or null, takes its `default` where it declares one. " +
       "A conditional's `oneOf` has one branch per case, chosen by its test parameter; leaving " +
       "the test parameter out selects the case its `default` names. " +
       "Pass `settings` and `tracks` to show_visualization or save_visualization; both take the " +
@@ -536,13 +536,21 @@ function issueRefusal(
   // The object the issue sits in: the level itself, or the conditional it names.
   const level = (depth: number) => (depth > 0 ? steps[depth - 1] : where);
   switch (issue.code) {
-    case "undeclared":
-      return {
-        error: `Refused: ${level(steps.length - 1)} declares no parameter ${quote(name)}.`,
-        hint:
-          "Parameters inside a conditional belong in that conditional's object, " +
-          "not beside it. get_visualization_details shows the nesting.",
-      };
+    case "undeclared": {
+      const owner = level(steps.length - 1);
+      const elsewhere = declaredPaths({ settings: declared }, String(name)).map((path) =>
+        path.replace(/^settings\./, ""),
+      );
+      let hint = "get_visualization_details lists the parameters it declares.";
+      if (elsewhere.includes(issue.path)) {
+        hint = `${quote(name)} belongs to another case of ${owner}; get_visualization_details shows which.`;
+      } else if (elsewhere.length) {
+        hint = `${quote(name)} is declared at ${elsewhere.map(quote).join(", ")}; get_visualization_details shows the nesting.`;
+      } else if (steps.length === 1 && Array.isArray(declared) && !declared.length) {
+        hint = `The visualization declares no parameters for ${where}; leave them out.`;
+      }
+      return { error: `Refused: ${owner} declares no parameter ${quote(name)}.`, hint };
+    }
     case "no_case":
       return {
         error:
@@ -559,20 +567,24 @@ function issueRefusal(
           error: `Refused: ${level(steps.length)} is an object keyed by parameter name; got ${pyType(value)}.`,
         };
       }
-      let error: string;
-      if (issue.expected === "object") {
+      const kind = input ? TYPES[input.declared.type]?.options?.kind : undefined;
+      const option = Boolean(kind && kind !== "declared");
+      let error = `Refused: ${quote(name)} does not take ${quote(value)}: ${issue.message}`;
+      if (option && issue.expected === "object") {
         error = `Refused: ${quote(name)} takes an entry, {"id": ...}, not ${quote(value)}.`;
-      } else if (isObject(value) && issue.expected) {
+      } else if (option && isObject(value)) {
         error = `Refused: ${quote(name)} stores ${issue.expected}, the option's id, not an entry.`;
-      } else {
-        error = `Refused: ${quote(name)} does not take ${quote(value)}: ${issue.message}`;
+      } else if (isObject(value) && issue.expected) {
+        error = `Refused: ${quote(name)} takes ${issue.expected}, not an object.`;
       }
-      return {
-        error,
-        hint:
-          "Call get_visualization_options with `search` for the id to choose: pass it as " +
-          '{"id": ...} for an input that takes an entry and bare for one that takes a string.',
-      };
+      return option
+        ? {
+            error,
+            hint:
+              "Call get_visualization_options with `search` for the id to choose: pass it as " +
+              '{"id": ...} for an input that takes an entry and bare for one that takes a string.',
+          }
+        : { error };
     }
     case "not_offered":
       return {

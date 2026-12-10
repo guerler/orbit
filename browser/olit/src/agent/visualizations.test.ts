@@ -1481,6 +1481,7 @@ describe("show_visualization and save_visualization", () => {
     expect(out.saved).toBe(false);
     expect(g.posted).toBeUndefined();
     expect(out.error).toBe('Refused: a track declares no parameter "selection".');
+    expect(out.hint).toBe("The visualization declares no parameters for a track; leave them out.");
   });
 
   it("does not treat a plugin declaring nothing as allowing nothing", async () => {
@@ -1542,6 +1543,9 @@ describe("show_visualization and save_visualization", () => {
     expect(out.saved).toBe(false);
     expect(g.posted).toBeUndefined();
     expect(out.error).toBe('Refused: settings declares no parameter "origin".');
+    expect(out.hint).toBe(
+      '"origin" is declared at "source.origin"; get_visualization_details shows the nesting.',
+    );
   });
 
   it("accepts the nested form", async () => {
@@ -1566,7 +1570,10 @@ describe("show_visualization and save_visualization", () => {
       }),
     );
     expect(out.saved).toBe(false);
-    expect(out.error).toContain("genome");
+    expect(out.error).toBe('Refused: source declares no parameter "genome".');
+    expect(out.hint).toBe(
+      '"genome" belongs to another case of source; get_visualization_details shows which.',
+    );
   });
 
   it("refuses a case label the conditional does not declare", async () => {
@@ -1620,13 +1627,15 @@ describe("show_visualization and save_visualization", () => {
     );
     expect(out.saved).toBe(false);
     expect(g.posted).toBeUndefined();
-    expect(out.error).toContain("stores string");
-    expect(out.error).toContain("not an entry");
+    expect(out.error).toBe('Refused: "type" takes string, not an object.');
+    expect(out.hint).toBeUndefined();
 
     const column = refused(
       await save(g, { visualization: "igv", tracks: [{ x: { column: "col2", src: "hda" } }] }),
     );
     expect(column.saved).toBe(false);
+    expect(column.error).toBe('Refused: "x" stores string, the option\'s id, not an entry.');
+    expect(column.hint).toContain("get_visualization_options");
 
     const charts = fakeCharts([{ label: "c2", value: "2" }]);
     expect(
