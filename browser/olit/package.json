@@ -27,7 +27,7 @@
     "@earendil-works/pi-durable": "^1.7.0",
     "@galaxyproject/orbit-browser": "0.1.0",
     "@types/node": "^22.9.0",
-    "galaxy-charts": "^0.1.21",
+    "galaxy-charts": "^0.1.22",
     "galaxy-charts-xml-parser": "^1.0.3",
     "happy-dom": "^20.0.11",
     "typescript": "^5.9.3",
