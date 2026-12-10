@@ -1,5 +1,5 @@
 import { quote, segment, tables } from "@galaxyproject/orbit-browser/agent";
-import { parse } from "vega";
+import { parse, scheme } from "vega";
 import { compile } from "vega-lite";
 
 type Json = Record<string, any>;
@@ -293,7 +293,18 @@ function selections(value: unknown, path = "spec"): string[] {
   );
 }
 
-/** vega-lite's verdict on a spec, with every error it logs, and vega's on the expressions in it. */
+function unknownSchemes(view: Json): string[] {
+  const own = (Array.isArray(view.scales) ? view.scales : [])
+    .map((scale: Json) => scale?.range?.scheme)
+    .filter((name: unknown) => typeof name === "string" && !scheme(name));
+  const groups = (Array.isArray(view.marks) ? view.marks : []).filter(
+    (mark: Json) => mark?.type === "group",
+  );
+  return [...own, ...groups.flatMap(unknownSchemes)];
+}
+
+/** vega-lite's verdict on a spec, with every error it logs, and vega's on the expressions and
+ * colour schemes in it. */
 export function compiled(spec: Json): { compiles: boolean; problems: string[] } {
   const problems: string[] = [];
   const logger: any = {
@@ -304,7 +315,11 @@ export function compiled(spec: Json): { compiles: boolean; problems: string[] } 
     debug: () => logger,
   };
   try {
-    parse(compile(spec as any, { logger }).spec, undefined, { ast: true });
+    const runnable = compile(spec as any, { logger }).spec;
+    new Set(unknownSchemes(runnable)).forEach((name) =>
+      problems.push(`Unrecognized scheme name: ${name}`),
+    );
+    parse(runnable, undefined, { ast: true });
   } catch (err) {
     problems.push(String((err as Error)?.message ?? err));
   }

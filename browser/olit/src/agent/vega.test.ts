@@ -266,6 +266,40 @@ describe("what reaches the page", () => {
     ]);
   });
 
+  it("reports a colour scheme Vega's registry does not hold, in any view", () => {
+    const colored = (name: unknown) => ({
+      ...SCATTER,
+      encoding: {
+        ...SCATTER.encoding,
+        color: { field: "col:1", type: "nominal", scale: { scheme: name } },
+      },
+    });
+    expect(vega.compiled(built(colored("category10")).ready!).compiles).toBe(true);
+    expect(vega.compiled(built(colored({ name: "viridis", extent: [0, 1] })).ready!).compiles).toBe(
+      true,
+    );
+    expect(vega.compiled(built(colored("ocean")).ready!).problems).toEqual([
+      "Unrecognized scheme name: ocean",
+    ]);
+    const layered = { layer: [colored("RdBu"), colored("RdBu")] };
+    expect(vega.compiled(built(layered).ready!).problems).toEqual([
+      "Unrecognized scheme name: RdBu",
+    ]);
+    const panels = {
+      hconcat: [colored("viridis"), colored("ocean")],
+      resolve: { scale: { color: "independent" } },
+    };
+    expect(vega.compiled(built(panels).ready!).problems).toEqual([
+      "Unrecognized scheme name: ocean",
+    ]);
+  });
+
+  it("reads schemes from the scales Vega declares, not from inline data", () => {
+    const values = [{ name: "a", scales: [{ name: "s", range: { scheme: "nonsense" } }] }];
+    const spec = { data: { values }, mark: "point", encoding: { x: { field: "name" } } };
+    expect(vega.compiled(spec)).toEqual({ compiles: true, problems: [] });
+  });
+
   it("refuses the selection Vega-Lite 5 replaced with params", () => {
     const zoom = { grid: { type: "interval", bind: "scales" } };
     const { ready, refusal } = built({ ...SCATTER, selection: zoom });
