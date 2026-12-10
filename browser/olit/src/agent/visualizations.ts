@@ -325,9 +325,9 @@ async function getVisualizationDetails(galaxy: Galaxy, a: Json): Promise<unknown
       "parameter's path is its property names joined by dots, such as `settings.source.genome` " +
       "or `tracks.<name>`. " +
       "For a property with `gx_source`, list its options with get_visualization_options, naming " +
-      'the property by its path, and pass the chosen id: as {"id": ...} where its `type` is ' +
-      '"object", for which the server stores the whole entry, and as the id itself where its ' +
-      '`type` is "string". ' +
+      'the property by its path, and pass the chosen id: as {"id": ...} where it accepts an ' +
+      "object, for which the server stores the whole entry, and as the id itself where it " +
+      "accepts a string. An input left out, or null, takes its default. " +
       "A conditional's `oneOf` has one branch per case, chosen by its test parameter; leaving " +
       "the test parameter out selects the case its `default` names. " +
       "Pass `settings` and `tracks` to show_visualization or save_visualization; both take the " +
@@ -524,21 +524,21 @@ function range(min?: number, max?: number): string {
 }
 
 /** One departure galaxy-charts reports, in the wording the model is refused with. */
-function issueRefusal(issue: ValueIssueType, entry: unknown, where: string): Json {
+function issueRefusal(
+  issue: ValueIssueType,
+  entry: unknown,
+  declared: unknown,
+  where: string,
+): Json {
   const steps = issue.path.split(".").filter(Boolean);
   const value = valueAt(entry, issue.path);
+  const name = steps.at(-1);
   // The object the issue sits in: the level itself, or the conditional it names.
   const level = (depth: number) => (depth > 0 ? steps[depth - 1] : where);
   switch (issue.code) {
-    case "not_object":
-      return {
-        error: `Refused: ${level(steps.length)} is an object keyed by parameter name; got ${pyType(value)}.`,
-        declared: issue.declared,
-      };
     case "undeclared":
       return {
-        error: `Refused: ${level(steps.length - 1)} declares no parameter ${quote(issue.name)}.`,
-        declared: issue.declared,
+        error: `Refused: ${level(steps.length - 1)} declares no parameter ${quote(name)}.`,
         hint:
           "Parameters inside a conditional belong in that conditional's object, " +
           "not beside it. get_visualization_details shows the nesting.",
@@ -550,18 +550,25 @@ function issueRefusal(issue: ValueIssueType, entry: unknown, where: string): Jso
           `${issue.cases.map(quote).join(", ")}.`,
       };
     case "wrong_shape": {
-      const wanted = (issue.stores as Json)?.type;
+      const input = steps.length
+        ? resolveParameter({ settings: declared }, `settings.${issue.path}`, { settings: entry })
+            .hit
+        : null;
+      if (issue.expected === "object" && !input) {
+        return {
+          error: `Refused: ${level(steps.length)} is an object keyed by parameter name; got ${pyType(value)}.`,
+        };
+      }
       let error: string;
-      if (wanted === "object") {
-        error = `Refused: ${quote(issue.name)} takes an entry, {"id": ...}, not ${quote(value)}.`;
-      } else if (typeof value === "object") {
-        error = `Refused: ${quote(issue.name)} stores ${wanted}, the option's id, not an entry.`;
+      if (issue.expected === "object") {
+        error = `Refused: ${quote(name)} takes an entry, {"id": ...}, not ${quote(value)}.`;
+      } else if (isObject(value) && issue.expected) {
+        error = `Refused: ${quote(name)} stores ${issue.expected}, the option's id, not an entry.`;
       } else {
-        error = `Refused: ${quote(issue.name)} stores ${wanted}: ${issue.message}`;
+        error = `Refused: ${quote(name)} does not take ${quote(value)}: ${issue.message}`;
       }
       return {
         error,
-        expected: issue.stores,
         hint:
           "Call get_visualization_options with `search` for the id to choose: pass it as " +
           '{"id": ...} for an input that takes an entry and bare for one that takes a string.',
@@ -570,21 +577,21 @@ function issueRefusal(issue: ValueIssueType, entry: unknown, where: string): Jso
     case "not_offered":
       return {
         error:
-          `Refused: ${quote(issue.name)} takes one of ${issue.offered.map(quote).join(", ")}, ` +
+          `Refused: ${quote(name)} takes one of ${issue.offered.map(quote).join(", ")}, ` +
           `not ${quote(value)}.`,
         hint: "get_visualization_details lists the values a select declares.",
       };
     case "out_of_bounds":
       return {
-        error: `Refused: ${quote(issue.name)} takes ${range(issue.min, issue.max)}; got ${quote(value)}.`,
+        error: `Refused: ${quote(name)} takes ${range(issue.min, issue.max)}; got ${quote(value)}.`,
       };
   }
 }
 
 /** The first way one object departs from what galaxy-charts' form writes for `declared`. */
 export function checkLevel(entry: unknown, declared: unknown, where: string): Json | null {
-  const [issue] = validateValues(declared as InputElementType[] | undefined, entry);
-  return issue ? issueRefusal(issue, entry, where) : null;
+  const [issue] = validateValues(declared as InputElementType[] | null | undefined, entry);
+  return issue ? issueRefusal(issue, entry, declared, where) : null;
 }
 
 /** Refuse a config the plugin would not produce, naming what it declares. */
@@ -606,14 +613,15 @@ function rejectUndeclared(plugin: unknown, a: Json): Json | null {
       hint: "Send [{...}], one entry for each track.",
     };
   }
-  if (settings !== null) {
-    const bad = checkLevel(settings, plugin.settings, "settings");
+  const declarative = Array.isArray(plugin.settings) || Array.isArray(plugin.tracks);
+  if (settings !== null && declarative) {
+    const bad = checkLevel(settings, plugin.settings ?? [], "settings");
     if (bad) {
       return bad;
     }
   }
-  for (const track of tracks || []) {
-    const bad = checkLevel(track, plugin.tracks, "a track");
+  for (const track of declarative ? tracks || [] : []) {
+    const bad = checkLevel(track, plugin.tracks ?? [], "a track");
     if (bad) {
       return bad;
     }

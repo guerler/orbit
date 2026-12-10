@@ -323,8 +323,9 @@ describe("get_visualization_details", () => {
 
   it("states the object a dataset input stores and the datatypes it accepts", async () => {
     const track = (await schemaOf()).properties.tracks.items.properties.urlDataset;
-    expect(track.type).toBe("object");
-    expect(track.required).toEqual(["id"]);
+    expect(track.anyOf[0].type).toBe("object");
+    expect(track.anyOf[0].required).toEqual(["id"]);
+    expect(track.anyOf[1]).toEqual({ type: "null" });
     expect(track.gx_source).toEqual({ kind: "history_dataset" });
     expect(track.gx_extensions).toEqual(["bam", "bed"]);
   });
@@ -332,8 +333,8 @@ describe("get_visualization_details", () => {
   it("gives a conditional one branch per case", async () => {
     const source = (await settingsOf()).source;
     expect(source.oneOf.map((branch: Json) => branch.properties.origin)).toEqual([
-      { const: "igv", title: "IGV" },
-      { const: "history", title: "History" },
+      { type: "string", const: "igv", title: "IGV" },
+      { type: "string", const: "history", title: "History" },
     ]);
     expect(source.oneOf[1].properties.genome.gx_extensions).toEqual(["fasta", "twobit"]);
     expect(source.oneOf[0].properties.genome.gx_source).toEqual({
@@ -344,7 +345,7 @@ describe("get_visualization_details", () => {
 
   it("states a string for a plain text input and claims nothing else", async () => {
     const locus = (await settingsOf()).locus;
-    expect(locus).toEqual({ type: "string", gx_type: "gx_text", default: "all" });
+    expect(locus).toEqual({ type: ["string", "null"], gx_type: "gx_text", default: "all" });
   });
 
   it("refuses an unknown visualization", async () => {
@@ -986,7 +987,7 @@ describe("get_visualization_options", () => {
   });
 
   it("reads a case value the same way in the save validator", () => {
-    const entry = { mode: { advanced: true, depth: "d" } };
+    const entry = { mode: { advanced: "true", depth: "d" } };
     const { hit, problem } = resolveParameter(BOOLEAN, "settings.mode.depth", { settings: entry });
     expect(hit).toBeTruthy();
     expect(problem).toBeNull();
@@ -994,10 +995,15 @@ describe("get_visualization_options", () => {
   });
 
   it("validates a test parameter as a case label", () => {
-    for (const stored of ["true", true, "false"]) {
-      const entry = { mode: { advanced: stored, ...(stored !== "false" ? { depth: "d" } : {}) } };
+    for (const stored of ["true", "false"]) {
+      const entry = { mode: { advanced: stored, ...(stored === "true" ? { depth: "d" } : {}) } };
       expect(checkLevel(entry, [BOOLEAN_CASE], "settings")).toBeNull();
     }
+    expect(
+      checkLevel({ mode: { advanced: true, depth: "d" } }, [BOOLEAN_CASE], "settings"),
+    ).toEqual({
+      error: 'Refused: mode.advanced selects the case, so it takes one of "true", "false".',
+    });
   });
 
   it("refuses a test parameter holding no declared label", () => {
@@ -1297,7 +1303,7 @@ describe("show_visualization and save_visualization", () => {
       await show(igv(), { visualization: "igv", tracks: [{ dataset_id: "d1" }] }),
     );
     expect(out.shown).toBe(false);
-    expect(out.declared).toContain("urlDataset");
+    expect(out.error).toContain('declares no parameter "dataset_id"');
     const unoffered = refused(
       await show(plotly(), { visualization: "plotly", tracks: [{ y: "9" }] }, columns()),
     );
@@ -1452,7 +1458,6 @@ describe("show_visualization and save_visualization", () => {
     expect(out.saved).toBe(false);
     expect(g.posted).toBeUndefined();
     expect(out.error).toContain("dataset_id");
-    expect(out.declared).toContain("urlDataset");
     expect(out.hint).toContain("get_visualization_details");
   });
 
@@ -1465,6 +1470,17 @@ describe("show_visualization and save_visualization", () => {
     );
     expect(out.saved).toBe(true);
     expect(g.posted).toBeDefined();
+  });
+
+  it("refuses tracks to a plugin whose declared inputs include no tracks", async () => {
+    const ngl = { name: "ngl", settings: [{ name: "mode", type: "text" }] };
+    const g = server(["ngl"], { ngl });
+    const out = refused(
+      await save(g, { visualization: "ngl", tracks: [{ selection: "chain A" }] }),
+    );
+    expect(out.saved).toBe(false);
+    expect(g.posted).toBeUndefined();
+    expect(out.error).toBe('Refused: a track declares no parameter "selection".');
   });
 
   it("does not treat a plugin declaring nothing as allowing nothing", async () => {
@@ -1488,8 +1504,7 @@ describe("show_visualization and save_visualization", () => {
     const out = refused(await save(g, { visualization: "igv", settings: { genome: "hg38" } }));
     expect(out.saved).toBe(false);
     expect(g.posted).toBeUndefined();
-    expect(out.error).toContain('takes an entry, {"id": ...}');
-    expect(out.expected.required).toEqual(["id"]);
+    expect(out.error).toBe('Refused: "genome" takes an entry, {"id": ...}, not "hg38".');
     expect(out.hint).toContain("get_visualization_options");
   });
 
@@ -1509,6 +1524,13 @@ describe("show_visualization and save_visualization", () => {
     ],
   };
 
+  it("refuses a conditional given as a bare value, not as an entry", async () => {
+    const g = igv(CONDITIONAL);
+    const out = refused(await save(g, { visualization: "igv", settings: { source: "igv" } }));
+    expect(out.saved).toBe(false);
+    expect(out.error).toBe("Refused: source is an object keyed by parameter name; got str.");
+  });
+
   it("refuses a conditional's parameters flattened beside it", async () => {
     const g = igv(CONDITIONAL);
     const out = refused(
@@ -1519,8 +1541,7 @@ describe("show_visualization and save_visualization", () => {
     );
     expect(out.saved).toBe(false);
     expect(g.posted).toBeUndefined();
-    expect(out.error).toContain("declares no parameter");
-    expect(out.declared).toEqual(["locus", "source"]);
+    expect(out.error).toBe('Refused: settings declares no parameter "origin".');
   });
 
   it("accepts the nested form", async () => {
@@ -1617,7 +1638,7 @@ describe("show_visualization and save_visualization", () => {
   it("refuses a column value outside the pattern its type stores", async () => {
     const g = igv({ name: "igv", tracks: [{ name: "x", type: "data_column" }] });
     const out = refused(await save(g, { visualization: "igv", tracks: [{ x: "col2" }] }));
-    expect(out.error).toContain('"x" stores string:');
+    expect(out.error).toContain('Refused: "x" does not take "col2":');
   });
 
   it("refuses a select value the plugin does not declare", async () => {
@@ -1637,7 +1658,10 @@ describe("show_visualization and save_visualization", () => {
       settings: [{ name: "width", type: "integer", min: "1", max: "9" }],
     });
     const out = refused(await save(g, { visualization: "igv", settings: { width: 12 } }));
-    expect(out.error).toBe('Refused: "width" takes a number from 1 to 9; got 12.');
+    expect(out.error).toBe('Refused: "width" takes a number of at most 9; got 12.');
+    expect(refused(await save(g, { visualization: "igv", settings: { width: 0 } })).error).toBe(
+      'Refused: "width" takes a number of at least 1; got 0.',
+    );
     expect((await save(g, { visualization: "igv", settings: { width: 9 } })).saved).toBe(true);
   });
 
