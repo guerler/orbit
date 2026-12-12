@@ -1,5 +1,6 @@
 import { loader as vegaLoader } from "vega";
 import embed from "vega-embed";
+import { formatValue } from "vega-tooltip";
 
 /** The one thing a chart may load: a dataset's display route, under Galaxy's root on this origin. */
 export function loadable(uri: string, root = "/"): boolean {
@@ -35,6 +36,27 @@ function confinedLoader(root: string) {
   };
 }
 
+const ESCAPES: Record<string, string> = {
+  "&": "&amp;",
+  "<": "&lt;",
+  ">": "&gt;",
+  '"': "&quot;",
+  "'": "&#39;",
+};
+
+function escapeHtml(value: unknown): string {
+  return String(value).replace(/[&<>"']/g, (c) => ESCAPES[c]);
+}
+
+function formatTooltip(value: unknown, _sanitize: unknown, maxDepth: number): string {
+  let shown = value;
+  if (value && typeof value === "object" && !Array.isArray(value) && "image" in value) {
+    const { image: _, ...rest } = value as Record<string, unknown>;
+    shown = rest;
+  }
+  return formatValue(shown, escapeHtml, maxDepth, "");
+}
+
 /** Render a Vega or Vega-Lite spec into a container element. */
 export async function renderVega(container: HTMLElement, spec: unknown, root = "/"): Promise<void> {
   const { usermeta: _, ...confined } = spec as Record<string, unknown>;
@@ -45,6 +67,7 @@ export async function renderVega(container: HTMLElement, spec: unknown, root = "
       // Vega Editor would post it, and the dataset url in it, to another host.
       actions: { export: true, source: false, compiled: false, editor: false },
       loader: confinedLoader(root) as any,
+      tooltip: { formatTooltip },
       // Expressions are interpreted rather than compiled into functions.
       ast: true,
     });

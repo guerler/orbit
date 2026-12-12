@@ -75,4 +75,20 @@ describe("renderVega", () => {
     expect(container.querySelector("svg")).not.toBeNull();
     expect(container.innerHTML).not.toContain("elsewhere.test");
   });
+
+  it("shows a hovered value's tooltip as text, without its image", async () => {
+    const image = 'x:"><img src=x onerror=alert(1)>';
+    const { container } = await render({
+      data: { values: [{ a: 1, image, note: `"'<b>` }] },
+      mark: { type: "bar", tooltip: { content: "data" } },
+      encoding: { x: { field: "a", type: "quantitative" } },
+    });
+    const bar = container.querySelector("path.mark-rect path, .mark-rect path")!;
+    bar.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, clientX: 5, clientY: 5 }));
+    bar.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 5, clientY: 5 }));
+    const tooltip = document.getElementById("vg-tooltip-element")!;
+    expect(tooltip.textContent).toContain(`"'<b>`);
+    expect(tooltip.querySelector("b, img")).toBeNull();
+    expect(tooltip.innerHTML).not.toContain("onerror");
+  });
 });
