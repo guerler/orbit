@@ -18,7 +18,8 @@ async function machine(browser, url, booting = true) {
     const page = await (await browser.newContext()).newPage();
     await storedProvider(page, { provider: "openrouter", baseUrl: `${STUB}/v1`, apiKey: "sk-or-v1-stubkeystubkey", model: "stub-model" });
     await page.goto(url, { waitUntil: "domcontentloaded" });
-    const frame = page.frameLocator("#galaxy_visualization");
+    // The olit-plugin element, as Galaxy AI mounts it; locators reach into its shadow root.
+    const frame = page.locator("olit-plugin");
     if (!booting) return { page, frame, ready: false };
     const ready = await frame
         .locator("text=/Ready\\./")
@@ -57,7 +58,7 @@ async function save(frame) {
     await fetch(`${STUB}/__script?name=plain`);
     const browser = await playwright[BROWSER].launch();
 
-    const first = await machine(browser, `${HOST}?dataset_id=dsaved&frame=1`);
+    const first = await machine(browser, `${HOST}?dataset_id=dsaved&element=1&view=chat`);
     check("the first machine boots", first.ready);
     await say(first.frame, "remember the saved session marker");
     const known = new Set(Object.keys((await stored()).chats));

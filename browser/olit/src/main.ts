@@ -40,22 +40,54 @@ async function main() {
   }
 }
 
-/** The hosting Galaxy page's query; its iframe has no src, so it shares Galaxy's origin. */
-function hostSearch(): string {
-  try {
-    return window.parent === window ? "" : window.parent.location.search;
-  } catch {
-    return "";
+const TAG = "olit-plugin";
+
+class OlitPlugin extends HTMLElement {
+  private ended: AbortController | undefined;
+  private leaving: ReturnType<typeof setTimeout> | undefined;
+  private moving = false;
+  private scrolled = new Map<Element, number>();
+  private focused: HTMLElement | undefined;
+  private sized: ResizeObserver | undefined;
+
+  connectedCallback() {
+    clearTimeout(this.leaving);
+    if (this.ended) {
+      this.restore();
+    } else {
+      this.start();
+    }
   }
 
-async function main() {
-  const scriptUrl = new URL(import.meta.url);
-  const containerId = scriptUrl.searchParams.get("container") || "app";
-  const container = document.getElementById(containerId)!;
+  disconnectedCallback() {
+    this.moving = true;
+    this.leaving = setTimeout(() => {
+      if (!this.isConnected) this.end();
+    });
+  }
 
-  // Spelled out so a build drops the seeding and the XML parser it loads.
-  if (import.meta.env.DEV && isDev()) {
-    await seedDevIncoming(container);
+  private start() {
+    const ended = new AbortController();
+    const { signal } = ended;
+    this.ended = ended;
+    this.moving = false;
+    const root = this.shadowRoot ?? this.attachShadow({ mode: "open" });
+    root.addEventListener(
+      "scroll",
+      (e) => {
+        const target = e.target as Element;
+        if (!this.moving) this.scrolled.set(target, target.scrollTop);
+      },
+      { capture: true, passive: true, signal },
+    );
+    root.addEventListener("focusin", (e) => (this.focused = e.target as HTMLElement), { signal });
+    const container = document.createElement("div");
+    container.id = "app";
+    root.replaceChildren(container);
+    const incoming = parseIncoming(this, window.location.search);
+    MODES[incoming.view]
+      .mount(container, incoming, { element: this, signal })
+      .catch((e) => console.error("[olit] could not start", e));
   }
 
   private end() {
@@ -83,5 +115,7 @@ async function main() {
     if (unfocused && this.focused?.isConnected) this.focused.focus({ preventScroll: true });
   }
 }
+
+if (!customElements.get(TAG)) customElements.define(TAG, OlitPlugin);
 
 void main();
