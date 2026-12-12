@@ -22,6 +22,7 @@ export interface OpenRequest {
   saved?: { id: string; document: SessionDocument };
   /** Take the conversation over from the tab that has it open. */
   steal?: boolean;
+  inMemory?: boolean;
 }
 
 /** Why follow-ups are waiting for the user, when they are. */
@@ -41,6 +42,10 @@ export type WorkerMessage =
       galaxyProblem?: string;
       /** Why the history's earlier records could not be looked up. */
       recordsProblem?: string;
+      /** The newest save holding the conversation shown, keyed as the page keys saves. */
+      savedAs?: string;
+      /** Why the saved conversation asked for could not be opened, so a new one was. */
+      savedProblem?: string;
     }
   /** No session kept here, but the launch history has records of this brand to choose from. */
   | { type: "recoverable"; records: RecordSummary[] }

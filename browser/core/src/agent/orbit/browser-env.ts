@@ -36,7 +36,8 @@ export const browserEnv: OrbitWorkerEnv = {
   base: () => self.location.href,
   python: (request) => browserPython(request.pyodideURL),
   keep: async (brand, user, request) => {
-    if (user === undefined) return { storage: new MemoryStorage(), ledger: createMemoryLedger() };
+    if (user === undefined || request.inMemory)
+      return { storage: new MemoryStorage(), ledger: createMemoryLedger() };
     await holdStorage(`${brand.id}:storage`, {
       steal: request.steal,
       waiting: () => browserEnv.post({ type: "waiting" }),
