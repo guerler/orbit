@@ -40,7 +40,7 @@ async function shellPieces(capabilities: string[]) {
     // Under Node the full galaxy-ops entry loads, which has download_dataset of its own.
     extras: galaxyExtras(galaxyTools(), host),
     shellTools: tools.map((t) => adaptTool(t, host)),
-    layers: { brandName: "Olit", shellTools: () => new Set<string>(), artifacts: async () => [] },
+    layers: { shellTools: () => new Set<string>(), artifacts: async () => [] },
   };
 }
 

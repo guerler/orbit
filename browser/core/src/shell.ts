@@ -171,7 +171,6 @@ export async function mountOrbitBrowser(
   }
   const sessions = options.sessions;
   const brand = options.brand ?? DEFAULT_BRAND;
-  const name = brand.name;
   const target = {
     root: options.galaxyRoot,
     datasetId: options.datasetId,
@@ -414,6 +413,7 @@ export async function mountOrbitBrowser(
         if (afterReset && message.events.some((e) => e.type === "snapshot")) {
           info(afterReset);
           afterReset = undefined;
+          askNext();
         }
         refreshControls();
       } else if (message.type === "settled") {
@@ -422,12 +422,15 @@ export async function mountOrbitBrowser(
           shown.add(said);
           settledNotices(message.settled).forEach(say);
         }
+      } else if (message.type === "held") {
+        say(heldNotice(message.held));
       } else if (message.type === "confirm") {
         confirm.show(String(message.id), message);
       } else if (message.type === "withdrawn") {
         confirm.dismiss(String(message.id));
       } else if (message.type === "ready") {
         ready = true;
+        take?.remove();
         galaxyStatus = message.galaxy;
         // Which brain answers, where a drive can read it (e2e/brain.cjs).
         document.documentElement.dataset.brain = message.brain ?? "browser";
@@ -437,6 +440,23 @@ export async function mountOrbitBrowser(
         if (sessions && savedId === undefined && message.savedAs?.startsWith(kind)) {
           showing(message.savedAs.slice(kind.length));
         }
+        refreshControls();
+        readyNotices({
+          unkept: message.unkept,
+          galaxyProblem: message.galaxyProblem,
+          recordsProblem: message.recordsProblem,
+          savedProblem:
+            launch.savedProblem ??
+            (message.savedProblem &&
+              `Could not open the saved conversation (${briefly(message.savedProblem)}). This is a ` +
+                "new conversation, and Save stores it as a new one."),
+          saved: !!launch.saved && !message.savedProblem,
+          restored: view.turns > 0,
+          continuing,
+          greeting: launch.greeting,
+          keepHint: sessions?.keepHint,
+        }).forEach(say);
+        askNext();
       } else if (message.type === "quiet") {
         chat.hideThinking();
         setBusy(false);
@@ -485,7 +505,8 @@ export async function mountOrbitBrowser(
           button.disabled = true;
           agent.open({ ...opening, steal: true });
         });
-        line.append(take);
+        line.append(button);
+        take = button;
       } else if (message.type === "lost") {
         ready = false;
         refreshControls();
@@ -498,7 +519,7 @@ export async function mountOrbitBrowser(
       }
     },
     options.createWorker,
-    name,
+    "The assistant",
   );
   started = agent;
   agent.open(opening);
