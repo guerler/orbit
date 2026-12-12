@@ -11,13 +11,17 @@ export interface Mounting {
   signal: AbortSignal;
 }
 
-/** Posts to the page that embeds Olit, or to `target`: Galaxy also listens on the frame it mounted. */
-export function tellHost(message: HostMessage, target: Window | HTMLElement = window.parent) {
+/** Posts to the page that embeds Olit, on `origin`, or to `target`: Galaxy also listens on the frame it mounted. */
+export function tellHost(
+  message: HostMessage,
+  target: Window | HTMLElement = window.parent,
+  origin = new URL(document.baseURI).origin,
+) {
   const data = { from: "galaxy-visualization", ...message };
   if (target instanceof HTMLElement) {
     target.dispatchEvent(new CustomEvent("galaxy-visualization", { detail: data }));
   } else {
-    target?.postMessage(data, "*");
+    target?.postMessage(data, origin);
   }
 }
 

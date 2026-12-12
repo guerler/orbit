@@ -19,8 +19,8 @@ function check(name, ok, detail) {
 
     // The default scenario answers with a destructive call and opens the gate; this one just replies.
     await fetch(`${STUB}/__script?name=compact`);
-    // The host page carries the Galaxy origin, so the plugin runs in a secure context as it does there.
-    await page.goto(`${STUB}/__seen`);
+    // The host page carries the origin Galaxy serves the plugin from, as it does there.
+    await page.goto(new globalThis.URL("ai_tools.json", APP).href);
     await embedVisualization(page, { src: URL });
 
     let frame;
