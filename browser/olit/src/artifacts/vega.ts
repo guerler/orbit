@@ -41,8 +41,9 @@ export async function renderVega(container: HTMLElement, spec: unknown, root = "
   try {
     await embed(container, { ...confined, width: "container", height: "container" } as any, {
       renderer: "svg",
-      // Open in Vega Editor would post the spec, and the dataset url in it, to another host.
-      actions: { export: true, source: true, compiled: true, editor: false },
+      // View Source and View Compiled write the spec unescaped into a window on this origin; Open in
+      // Vega Editor would post it, and the dataset url in it, to another host.
+      actions: { export: true, source: false, compiled: false, editor: false },
       loader: confinedLoader(root) as any,
       // Expressions are interpreted rather than compiled into functions.
       ast: true,

@@ -27,7 +27,7 @@ describe("renderVega", () => {
     vi.unstubAllGlobals();
   });
 
-  it("offers export and source, never the editor, whatever the spec's usermeta asks", async () => {
+  it("offers export, never source or the editor, whatever the spec's usermeta asks", async () => {
     const spec = {
       ...chart({ values: [{ a: 1 }] }),
       usermeta: { embedOptions: { actions: true } },
@@ -36,7 +36,8 @@ describe("renderVega", () => {
     expect(container.querySelector("svg")).not.toBeNull();
     const actions = container.querySelector(".vega-actions")!;
     expect(actions.textContent).toContain("Save as SVG");
-    expect(actions.textContent).toContain("View Source");
+    expect(actions.textContent).not.toContain("View Source");
+    expect(actions.textContent).not.toContain("View Compiled");
     expect(actions.textContent).not.toContain("Open in Vega Editor");
   });
 

@@ -18,9 +18,11 @@ displays the dataset with an installed visualization and saves nothing.
 
 **`vega_dataset`** renders a Vega-Lite chart you write yourself, inline as an artifact, for a
 chart no installed visualization covers. It points the spec at the dataset, so leave `data` out
-of the spec entirely and refer to the columns as Galaxy names them, or `col:1`, `col:2` and so on
-where it names none. The chart becomes no Galaxy object, and its reference works on this server
-only, so a saved visualization is the better answer whenever one fits.
+of the spec entirely. A csv or tsv dataset's columns go by its header names, as
+`metadata_column_names` lists them; any other table's go by position, `col:1`, `col:2` and so on,
+even where its first line looks like a header. The chart becomes no Galaxy object, and its
+reference works on this server only, so a saved visualization is the better answer whenever one
+fits.
 
 Choose by what the user asked for:
 
@@ -68,8 +70,9 @@ may still be installed for another datatype. The installed set differs between s
 over time, so it is never something to answer from memory.
 
 It answers only that question. For the dataset's columns and their types, use
-`get_dataset_details`. Read it before writing a `vega_dataset` spec: the columns it reports are
-the names the spec may encode, and a name the dataset does not hold is refused.
+`get_dataset_details`. Read it before writing a `vega_dataset` spec: for a csv or tsv, its
+`metadata_column_names` are the names the spec may encode; any other table's columns are `col:1`,
+`col:2` and so on. A name the dataset does not hold is refused, with the names it does hold.
 
 For one visualization's parameters, use `get_visualization_details`. Its `parameters_schema` is
 the JSON Schema `settings` and `tracks` must match: each property gives the shape its value must
@@ -80,11 +83,11 @@ anything, the way `get_tool_details` comes before `run_tool`.
 they come from a remote list, a Galaxy data table or the history. Name the property by its path,
 the property names joined by dots, such as `settings.source.genome` or `tracks.<name>`; it takes
 the path, not the `gx_source` itself. Choose an option by its id, as Galaxy's form does: pass
-`{"id": ...}` where the input stores an object and the id itself where it stores a string, and the
-server stores the whole entry it names.
+`{"id": ...}` where the input stores an object, for which the server stores the whole entry, and
+the id itself where it stores a string.
 
-A conditional is a `oneOf` with one branch per case, chosen by its test parameter, and one branch
-without it: leaving the test parameter out selects the case its `default` names. Where a path
+A conditional is a `oneOf` with one branch per case, chosen by its test parameter; leaving the test
+parameter out selects the case its `default` names. Where a path
 crosses a conditional, pass `config` in the shape `save_visualization` takes: the test parameter
 in it says which case is in play, so the same name under two conditionals stays distinct.
 
@@ -105,7 +108,8 @@ visualizations then cannot be parameterised.
 
 `list_visualizations` says so when it happens. Relay the choice rather than working around it: the
 dataset's metadata can be re-detected so the columns are recognised, or `vega_dataset` can
-chart it as it stands, since it addresses the columns by position rather than by detected type.
+chart it as it stands, since it addresses the columns by name or position rather than by
+detected type.
 
 ## Changing a saved visualization
 
