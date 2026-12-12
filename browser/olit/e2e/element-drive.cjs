@@ -68,7 +68,10 @@ const ready = (page, ms = 120000) => until(async () => /Ready\./.test(await text
         JSON.stringify((await state(page)).reports));
 
     await page.evaluate(() => window.__command({ type: "ask", question: "remember this" }));
-    check("a command asks its question",
+    check("a command puts its question into the input",
+        await until(async () => (await page.locator("olit-plugin #input").inputValue()) === "remember this"));
+    await page.locator("olit-plugin #send-btn").click();
+    check("the question is answered once sent",
         await until(async () => /remember this[\s\S]*Noted\./.test(await text(page)), 60000), (await text(page)).slice(-200));
     check("asking reports unsaved", (await state(page)).reports.at(-1)?.visualization_saved === false,
         JSON.stringify((await state(page)).reports.slice(-2)));
@@ -123,7 +126,8 @@ const ready = (page, ms = 120000) => until(async () => /Ready\./.test(await text
             return /ngl mounted/.test(frame?.contentDocument?.getElementById("app")?.textContent || "");
         });
     await fetch(`${STUB}/__script?name=visualization`);
-    await page.evaluate(() => window.__command({ type: "ask", question: "open the structure in a viewer" }));
+    await page.locator("olit-plugin #input").fill("open the structure in a viewer");
+    await page.locator("olit-plugin #send-btn").click();
     const viewed = await until(shownViewer, 90000);
     await page.evaluate(() => document.getElementById("slot-a").appendChild(document.querySelector("olit-plugin")));
     check("a move keeps an embedded visualization shown", viewed && (await until(shownViewer, 10000)));

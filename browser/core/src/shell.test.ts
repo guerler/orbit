@@ -756,6 +756,8 @@ describe("a question from the host", () => {
   const submitted = (worker: ReturnType<typeof fakeWorker>) =>
     worker.sent.filter((m) => m.type === "submit").map((m) => m.text);
 
+  const input = () => container.querySelector<HTMLTextAreaElement>("#input")!;
+
   async function mountAsking(worker: ReturnType<typeof fakeWorker>) {
     await mountOrbitBrowser(container, {
       ...base,
@@ -764,12 +766,13 @@ describe("a question from the host", () => {
     });
   }
 
-  it("is asked once the conversation is ready", async () => {
+  it("is put into the input once the conversation is ready, and not sent", async () => {
     const worker = fakeWorker();
     await mountAsking(worker);
     worker.say(snapshot([]));
     worker.say({ type: "ready" } as WorkerMessage);
-    expect(submitted(worker)).toEqual(["How many datasets?"]);
+    expect(input().value).toBe("How many datasets?");
+    expect(submitted(worker)).toEqual([]);
   });
 
   it("starts a new conversation if the current one has turns", async () => {
@@ -777,34 +780,28 @@ describe("a question from the host", () => {
     await mountAsking(worker);
     worker.say(snapshot([user]));
     worker.say({ type: "ready" } as WorkerMessage);
-    expect(submitted(worker)).toEqual([]);
+    expect(input().value).toBe("");
     expect(worker.sent.some((m) => m.type === "reset")).toBe(true);
     worker.say(snapshot([]));
-    expect(submitted(worker)).toEqual(["How many datasets?"]);
+    expect(input().value).toBe("How many datasets?");
+    expect(submitted(worker)).toEqual([]);
   });
 
-  it("asks later questions in order, each in a new conversation of the same worker", async () => {
+  it("keeps only the latest question, and sends it only when the user does", async () => {
     const worker = fakeWorker();
-    const createWorker = vi.fn(() => worker as unknown as Worker);
     const handle = await mountOrbitBrowser(container, {
       ...base,
-      createWorker,
+      createWorker: () => worker as unknown as Worker,
       launch: async () => ({ historyId: "h1" }),
     });
     handle.ask("First?");
     handle.ask("Second?");
-    expect(submitted(worker)).toEqual([]);
     worker.say(snapshot([]));
     worker.say({ type: "ready" } as WorkerMessage);
-    expect(submitted(worker)).toEqual(["First?"]);
-    // The first is still running: it is held, and the second asked in a new conversation.
-    expect(worker.sent.filter((m) => m.type === "reset")).toHaveLength(1);
-    worker.say(snapshot([]));
-    expect(submitted(worker)).toEqual(["First?", "Second?"]);
-    expect(container.textContent).toContain(
-      "Its running turn stopped; Galaxy jobs it started are still watched.",
-    );
-    expect(createWorker).toHaveBeenCalledTimes(1);
+    expect(input().value).toBe("Second?");
+    expect(submitted(worker)).toEqual([]);
+    container.querySelector<HTMLButtonElement>("#send-btn")!.click();
+    expect(submitted(worker)).toEqual(["Second?"]);
   });
 
   it("says a question cannot be asked on a page that cannot start", async () => {
