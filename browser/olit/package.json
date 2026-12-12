@@ -1,6 +1,6 @@
 {
   "name": "@galaxyproject/olit",
-  "version": "0.0.12",
+  "version": "0.0.23",
   "type": "module",
   "license": "MIT",
   "files": [
@@ -13,6 +13,7 @@
   ],
   "scripts": {
     "build": "orbit-browser-assets && vite build --configLoader runner",
+    "prepack": "npm run build",
     "dev": "npm run build && vite --configLoader runner",
     "preview": "vite preview --configLoader runner",
     "test:unit": "vitest run --configLoader runner",
@@ -28,7 +29,7 @@
     "@types/node": "^22.9.0",
     "galaxy-charts": "^0.1.23",
     "galaxy-charts-xml-parser": "^1.1.1",
-    "happy-dom": "^20.0.11",
+    "happy-dom": "^21.0.4",
     "typescript": "^5.9.3",
     "vega": "^6.4.0",
     "vega-embed": "^7.3.0",
