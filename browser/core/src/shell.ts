@@ -50,6 +50,7 @@ import { mountUsageBar } from "./usage-bar";
 import { mountBuildStamp } from "./build-stamp";
 import { localTime } from "./galaxy-time";
 import { createRetryNotice } from "./retry-notice";
+import { isDictationShortcut, mountDictation, rememberedConsent } from "./dictation";
 
 export type { ArtifactRenderer, ArtifactRenderers } from "./artifacts";
 
@@ -286,6 +287,52 @@ export async function mountOrbitBrowser(
   });
 
   el.input.addEventListener("input", () => autosize(el.input));
+  // Datasets and collections dragged from Galaxy's history and dropped anywhere on the shell go
+  // into the question with their ids, the input highlighted as Orbit highlights files dragged onto it.
+  const drag = { signal: mounted.signal };
+  const highlight = (on: boolean) => el.input.classList.toggle("file-drop-target", on);
+  container.addEventListener(
+    "dragover",
+    (e) => {
+      if (e.dataTransfer?.types.includes("text/plain")) {
+        e.preventDefault();
+        highlight(true);
+      }
+    },
+    drag,
+  );
+  container.addEventListener(
+    "dragleave",
+    (e) => {
+      if (!container.contains(e.relatedTarget as Node | null)) highlight(false);
+    },
+    drag,
+  );
+  container.addEventListener(
+    "drop",
+    (e) => {
+      highlight(false);
+      const items = droppedItems(e.dataTransfer?.getData("text") ?? "");
+      // Galaxy's payload is never pasted as it is, even when nothing in it can be referred to.
+      if (items) e.preventDefault();
+      if (items?.length) {
+        const { selectionStart, selectionEnd, value } = el.input;
+        const [start, end] =
+          e.target === el.input ? [selectionStart, selectionEnd] : [value.length, value.length];
+        const next = withReferences(value, start, end, items.map(itemReference));
+        el.input.value = next.value;
+        el.input.setSelectionRange(next.caret, next.caret);
+        el.input.focus();
+        autosize(el.input);
+      }
+    },
+    drag,
+  );
+  // Asked on the first use; `confirm` is made below, before any click can reach the button.
+  const dictation = mountDictation(el.mic, el.input, {
+    consent: rememberedConsent(`${brand.id}.dictationConsent`, (request) => confirm.ask(request)),
+  });
+  mounted.signal.addEventListener("abort", () => dictation?.cancel());
 
   let busy = false;
   let ready = false;
@@ -399,6 +446,24 @@ export async function mountOrbitBrowser(
 
   /** Said once ready, when the user chose to continue a record whose conversation is gone. */
   let continuing: string | undefined;
+  /** "Use it here", offered while another tab holds the session. */
+  let take: HTMLButtonElement | undefined;
+
+  /** Asks the host's next question in an empty conversation, starting one when needed. */
+  askNext = () => {
+    if (asks.length && ready && !saving && afterReset === undefined) {
+      if (view.turns || busy) {
+        startNew(busy);
+      } else {
+        el.input.value = asks.shift()!;
+        submit();
+        askNext();
+      }
+    }
+  };
+
+  /** Settled work already shown: a watch tick replayed after a crash posts it again. */
+  const shown = new Set<string>();
 
   const agent = new AgentClient(
     (message) => {
@@ -622,6 +687,7 @@ export async function mountOrbitBrowser(
       info("Still starting; send again once it says it is ready.");
       return;
     }
+    dictation?.cancel();
     el.input.value = "";
     el.input.style.height = "auto";
     // Busy from the click: the run starts once the worker has stored the message.
@@ -672,6 +738,10 @@ export async function mountOrbitBrowser(
     (e) => {
       if ((e as KeyboardEvent).key === "Escape" && busy) {
         stop();
+      }
+      if (dictation && isDictationShortcut(e as KeyboardEvent)) {
+        e.preventDefault();
+        dictation.toggle();
       }
     },
     { signal: mounted.signal },
