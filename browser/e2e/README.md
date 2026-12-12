@@ -24,8 +24,10 @@ LLM_CONTEXT_WINDOW=64000 node olit/e2e/confirm-drive.cjs   # non-zero if a check
 ```
 
 `LLM_PROVIDER` skips the credentials modal and routes the agent through vite's `/llm` proxy.
-The dev page opens on `?dataset_id=`, or without one on the stub's current history `h1`; that history
-keys the conversation kept in the browser's files (OPFS).
+The dev page opens on `?dataset_id=`, on a save with `?visualization_id=`, or without either on the
+stub's current history (`h1`). Olit keeps conversations only in Galaxy; the core's own browser
+persistence (a reload continues, a second tab waits, a history's records are offered) is driven on
+the bare flavor at port 5174 by `reload-drive.cjs`, `tabs-drive.cjs` and `recovery-drive.cjs`.
 
 `LLM_KEEP_RECENT_TOKENS` must be small enough that the short transcript has something older
 than the kept tail, or the compaction checks fail. They are skipped unless
@@ -52,7 +54,12 @@ request off 127.0.0.1.
 
 - `/__reset` restores a fresh Galaxy; `run-all.sh` calls it before every drive.
 - `/__script?name=…` selects the scripted model responses.
-- `/__galaxy?up=0|1`, `/__job?state=…`, `/__slow?ms=…` (a slow boot) set what Galaxy answers.
+- `/__galaxy?up=0|1`, `/__job?state=…`, `/__slow?ms=…` (a slow boot), `/__history?id=…` (the
+  current history) set what Galaxy answers.
+- Chats and visualizations answer as Galaxy does for what Olit uses: save, replace, delete (one
+  chat or a batch), a 404 when a chat was saved by another plugin, the 16 MB limit, the owner check
+  on a visualization update, and a deleted visualization that stays deleted. It is not a second
+  Galaxy: anything Olit does not call answers `{}`.
 - `/__seen`, `/__pages`, `/__visualizations` report what the agent sent, so "declining sends
   nothing to Galaxy" is an assertion about the network rather than the UI. `/__seen` lists the
   tools each model request declared, by name.
