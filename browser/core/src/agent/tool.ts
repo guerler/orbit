@@ -64,7 +64,7 @@ export function rendered(envelope: Record<string, unknown>): string {
 }
 
 /** Route an artifact to the shell, leaving its kind and title in the result. */
-export function claim(value: unknown, ctx: Context, hint?: string): unknown {
+export function claim(value: unknown, ctx: Pick<Context, "artifacts">, hint?: string): unknown {
   const artifact = (value as { artifact?: Artifact } | null)?.artifact;
   if (!artifact || typeof artifact !== "object") {
     return value;

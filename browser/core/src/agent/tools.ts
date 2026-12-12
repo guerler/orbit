@@ -3,6 +3,8 @@
  * results, its prompt sections and its artifact kinds. Each reaches Orbit's brain through the
  * worker (orbit/worker.ts): the tools through the adapter, the notes and sections as layers.
  */
+import type { AnyOperation } from "@galaxyproject/galaxy-ops/browser";
+
 import type { ArtifactKind } from "../artifacts/kinds";
 import type { Brand } from "./brand";
 import type { AgentTool, Context } from "./tool";
@@ -20,6 +22,7 @@ export interface AgentFlavor {
   brand?: Brand;
   /** The flavor's own tools, registered after Orbit's; they may place `{{artifact}}` tokens. */
   tools?: () => AgentTool[];
+  operations?: () => AnyOperation[];
   /** Raw files keyed "./skills/own/<skill>/<path>", offered beside Orbit's shipped skills. */
   skills?: Record<string, string>;
   /** Notes on Galaxy results, appended after Orbit's own handlers have run. */

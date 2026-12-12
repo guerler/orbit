@@ -1641,6 +1641,261 @@
     {
       "type": "function",
       "function": {
+        "name": "build_collection",
+        "description": "Build a list or list:paired collection from datasets in a history, as Galaxy's collection builders do, pairing mates and naming samples from the file names; optionally set the datatype of its elements and tag it. Datasets left out stay as they are. With preview, report what it would build without writing anything. Use when the user asks to organize, group or collect datasets in a history, such as uploaded files or the contents of an unzipped archive, into a collection; not for filtering, relabeling or restructuring an existing collection, which Galaxy's collection tools do.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "history_id": {
+              "type": "string"
+            },
+            "name": {
+              "default": "Collection",
+              "type": "string"
+            },
+            "dataset_ids": {
+              "description": "The visible datasets to build from, by id, as a selection in Galaxy's collection builders. Without it, every visible dataset matching `include` is considered.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "include": {
+              "default": "*",
+              "type": "string"
+            },
+            "collection_type": {
+              "default": "auto",
+              "description": "\"auto\" pairs on evidence, \"list:paired\" (or \"paired\") forces pairing, \"list\" forces a flat list.",
+              "type": "string"
+            },
+            "datatype": {
+              "description": "Galaxy's datatype for these files, e.g. 'fastqsanger.gz'. A compressed file keeps the compression in its datatype, so gzipped reads are 'fastqsanger.gz' and never 'fastqsanger'; setting the uncompressed name is refused.",
+              "type": "string"
+            },
+            "tags": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "preview": {
+              "default": false,
+              "description": "Report the collection type, pairs, unpaired files and ambiguities it would build, and write nothing.",
+              "type": "boolean"
+            },
+            "sample_regex": {
+              "description": "Optional regex over each archive path naming a `sample` group and an optional `mate` group, e.g. '(?P<sample>[^/]+)/part(?P<mate>[12])'. Use it when the file names follow a convention this tool did not infer; read a few names first.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "history_id"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "get_visualization_options",
+        "description": "Resolve a visualization parameter's selectable options from wherever the plugin says they live. `parameter` is the path of a property marked `gx_source` in get_visualization_details' `parameters_schema`, such as `settings.source.genome`, not the `gx_source` itself. Where a name is declared in several cases of a conditional, pass `config` in the shape save_visualization takes, so the test parameter in it says which case. Use `search` to find the id to choose.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "visualization": {
+              "type": "string"
+            },
+            "parameter": {
+              "type": "string"
+            },
+            "search": {
+              "type": "string"
+            },
+            "config": {
+              "type": "object",
+              "properties": {},
+              "additionalProperties": {}
+            },
+            "dataset_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "visualization",
+            "parameter"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "get_visualization",
+        "description": "Get a saved visualization's current settings and tracks. Read before revising it: save_visualization replaces the config rather than merging into it.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "visualization_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "visualization_id"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "get_visualization_details",
+        "description": "Get one visualization's parameters, including the schema its settings and tracks must match. Call before binding settings or tracks.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "visualization": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "visualization"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "show_visualization",
+        "description": "Display a dataset with an installed visualization, with the settings and tracks it needs. Renders only; saves nothing. Takes the same config as save_visualization.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "dataset_id": {
+              "type": "string"
+            },
+            "visualization": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "settings": {
+              "type": "object",
+              "properties": {},
+              "additionalProperties": {}
+            },
+            "tracks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": {}
+              }
+            }
+          },
+          "required": [
+            "dataset_id",
+            "visualization"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "save_visualization",
+        "description": "Save a Galaxy visualization of a dataset, the durable kind the user keeps. Takes the same config as show_visualization and displays it the same way. Pass visualization_id to revise one already saved instead of adding another.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "dataset_id": {
+              "type": "string"
+            },
+            "visualization": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "settings": {
+              "type": "object",
+              "properties": {},
+              "additionalProperties": {}
+            },
+            "tracks": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": {}
+              }
+            },
+            "visualization_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "dataset_id",
+            "visualization"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "vega_dataset",
+        "description": "Chart one tabular Galaxy dataset with a Vega-Lite specification you write, rendered inline and placeable in the record with {{artifact}}. Leave `data` out of the spec: it is pointed at the dataset here, so the chart reads the file rather than carrying a copy of it. A csv or tsv dataset's columns go by its header names, as `metadata_column_names` lists them; any other table's go by position, `col:1`, `col:2` and so on, even where its first line looks like a header. Vega-Lite computes aggregates, bins and filters itself, so an average, sum or count per group charts straight from the dataset, with `aggregate` in an encoding or a transform. Make a derived dataset with a Galaxy tool only for what Vega-Lite cannot compute from this one dataset, such as a join with another. Where an installed visualization fits, save_visualization keeps a Galaxy object instead.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "dataset_id": {
+              "type": "string"
+            },
+            "spec": {
+              "type": "object",
+              "properties": {},
+              "additionalProperties": {}
+            },
+            "title": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "dataset_id",
+            "spec"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "list_visualizations",
+        "description": "List the Galaxy visualizations that can display a dataset, such as genome browsers and structure viewers. Start here when the user wants to open or view a dataset in a viewer, whether or not they name one. Without a dataset_id, list every visualization this server has and the datatypes each renders. Visualizations are not tools, so no tool search lists them.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "dataset_id": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
         "name": "galaxy_read_output",
         "description": "Read/search an oversized Galaxy response already returned in this session. Use the outputId from its preview. Saved outputs live in memory for this session only, and only those are readable. JSON Pointer selects a field; query searches literal text in scalar fields; offset/limit page results. User-defined tool catalogs default to identity/name/version/container summaries; query searches their metadata, and definitionPointer selects a full definition for inspection. Object previews may omit fields: use their pointers to inspect exact values. Text offsets are characters, not lines. Continue the authorized task without asking the user to inspect the output.",
         "parameters": {
@@ -2355,264 +2610,6 @@
           "required": [
             "code"
           ]
-        }
-      }
-    },
-    {
-      "type": "function",
-      "function": {
-        "name": "lineage_report",
-        "description": "Reconstruct a dataset's upstream provenance and render it as a flowchart. Use when the user asks how a dataset was made, its lineage, provenance, or the steps that produced it.",
-        "parameters": {
-          "type": "object",
-          "properties": {
-            "history_id": {
-              "type": "string"
-            },
-            "dataset_id": {
-              "type": "string",
-              "description": "Encoded id of the dataset whose provenance is wanted; the graph is walked backward from it."
-            },
-            "depth": {
-              "type": "integer",
-              "description": "Defaults to 4."
-            },
-            "limit": {
-              "type": "integer",
-              "description": "Defaults to 200."
-            },
-            "src": {
-              "type": "string",
-              "description": "Node type of dataset_id: 'hda' for a dataset, 'hdca' for a collection. Defaults to \"hda\"."
-            }
-          },
-          "required": [
-            "history_id",
-            "dataset_id"
-          ]
-        }
-      }
-    },
-    {
-      "type": "function",
-      "function": {
-        "name": "organize_datasets",
-        "description": "Group loose datasets in a history into a collection, tag it, and set their datatype. Use when the user asks to organise, group, or collect loose datasets in a history, to build a collection from files that arrived separately, or to tag or set the datatype of a set of datasets.",
-        "parameters": {
-          "type": "object",
-          "properties": {
-            "history_id": {
-              "type": "string"
-            },
-            "collection_name": {
-              "type": "string",
-              "description": "Defaults to \"Collection\"."
-            },
-            "include": {
-              "type": "string",
-              "description": "Defaults to \"*\"."
-            },
-            "structure": {
-              "type": "string",
-              "description": "\"auto\" pairs on evidence, \"paired\" (or Galaxy's own \"list:paired\") forces pairing, \"list\" forces a flat list. Defaults to \"auto\"."
-            },
-            "datatype": {
-              "type": "string",
-              "description": "Galaxy's datatype for these files, e.g. 'fastqsanger.gz'. A compressed file keeps the compression in its datatype, so gzipped reads are 'fastqsanger.gz' and never 'fastqsanger'; setting the uncompressed name is refused."
-            },
-            "tags": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              }
-            },
-            "sample_regex": {
-              "type": "string",
-              "description": "Optional regex over each archive path naming a `sample` group and an optional `mate` group, e.g. '(?P<sample>[^/]+)/part(?P<mate>[12])'. Use it when the file names follow a convention this tool did not infer; read a few names first."
-            }
-          },
-          "required": [
-            "history_id"
-          ]
-        }
-      }
-    },
-    {
-      "type": "function",
-      "function": {
-        "name": "get_visualization_options",
-        "description": "Resolve a visualization parameter's selectable options from wherever the plugin says they live. `parameter` is the path of a property marked `gx_source` in get_visualization_details' `parameters_schema`, such as `settings.source.genome`, not the `gx_source` itself. Where a name is declared in several cases of a conditional, pass `config` in the shape save_visualization takes, so the test parameter in it says which case. Use `search` to find the id to choose.",
-        "parameters": {
-          "type": "object",
-          "properties": {
-            "visualization": {
-              "type": "string"
-            },
-            "parameter": {
-              "type": "string"
-            },
-            "search": {
-              "type": "string"
-            },
-            "config": {
-              "type": "object"
-            },
-            "dataset_id": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "visualization",
-            "parameter"
-          ]
-        }
-      }
-    },
-    {
-      "type": "function",
-      "function": {
-        "name": "get_visualization",
-        "description": "Get a saved visualization's current settings and tracks. Read before revising it: save_visualization replaces the config rather than merging into it.",
-        "parameters": {
-          "type": "object",
-          "properties": {
-            "visualization_id": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "visualization_id"
-          ]
-        }
-      }
-    },
-    {
-      "type": "function",
-      "function": {
-        "name": "get_visualization_details",
-        "description": "Get one visualization's parameters, including the schema its settings and tracks must match. Call before binding settings or tracks.",
-        "parameters": {
-          "type": "object",
-          "properties": {
-            "visualization": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "visualization"
-          ]
-        }
-      }
-    },
-    {
-      "type": "function",
-      "function": {
-        "name": "show_visualization",
-        "description": "Display a dataset with an installed visualization, with the settings and tracks it needs. Renders only; saves nothing. Takes the same config as save_visualization.",
-        "parameters": {
-          "type": "object",
-          "properties": {
-            "dataset_id": {
-              "type": "string"
-            },
-            "visualization": {
-              "type": "string"
-            },
-            "title": {
-              "type": "string"
-            },
-            "settings": {
-              "type": "object"
-            },
-            "tracks": {
-              "type": "array",
-              "items": {
-                "type": "object"
-              }
-            }
-          },
-          "required": [
-            "dataset_id",
-            "visualization"
-          ]
-        }
-      }
-    },
-    {
-      "type": "function",
-      "function": {
-        "name": "save_visualization",
-        "description": "Save a Galaxy visualization of a dataset, the durable kind the user keeps. Takes the same config as show_visualization and displays it the same way. Pass visualization_id to revise one already saved instead of adding another.",
-        "parameters": {
-          "type": "object",
-          "properties": {
-            "dataset_id": {
-              "type": "string"
-            },
-            "visualization": {
-              "type": "string"
-            },
-            "title": {
-              "type": "string"
-            },
-            "visualization_id": {
-              "type": "string"
-            },
-            "settings": {
-              "type": "object"
-            },
-            "tracks": {
-              "type": "array",
-              "items": {
-                "type": "object"
-              }
-            }
-          },
-          "required": [
-            "dataset_id",
-            "visualization"
-          ]
-        }
-      }
-    },
-    {
-      "type": "function",
-      "function": {
-        "name": "vega_dataset",
-        "description": "Chart one tabular Galaxy dataset with a Vega-Lite specification you write, rendered inline and placeable in the record with {{artifact}}. Leave `data` out of the spec: it is pointed at the dataset here, so the chart reads the file rather than carrying a copy of it. Refer to columns as this dataset names them, `col:1`, `col:2` and so on where it names none. Vega-Lite computes aggregates, bins and filters itself, so an average, sum or count per group charts straight from the dataset, with `aggregate` in an encoding or a transform. Make a derived dataset with a Galaxy tool only for what Vega-Lite cannot compute from this one dataset, such as a join with another. Where an installed visualization fits, save_visualization keeps a Galaxy object instead.",
-        "parameters": {
-          "type": "object",
-          "properties": {
-            "dataset_id": {
-              "type": "string"
-            },
-            "spec": {
-              "type": "object"
-            },
-            "title": {
-              "type": "string"
-            }
-          },
-          "required": [
-            "dataset_id",
-            "spec"
-          ]
-        }
-      }
-    },
-    {
-      "type": "function",
-      "function": {
-        "name": "list_visualizations",
-        "description": "List the Galaxy visualizations that can display a dataset, such as genome browsers and structure viewers. Start here when the user wants to open or view a dataset in a viewer, whether or not they name one. Without a dataset_id, list every visualization this server has and the datatypes each renders. Visualizations are not tools, so no tool search lists them.",
-        "parameters": {
-          "type": "object",
-          "properties": {
-            "dataset_id": {
-              "type": "string"
-            }
-          },
-          "required": []
         }
       }
     }

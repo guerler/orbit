@@ -15,7 +15,11 @@ import {
   submissionLedger,
 } from "../../../../../extensions/orbit/submission-ledger";
 import { galaxyOutputStore } from "../../../../../extensions/orbit/galaxy-output-store";
-import { GALAXY_SPILL_BYTES } from "../../../../../extensions/orbit/galaxy-tool-wrap";
+import {
+  GALAXY_SPILL_BYTES,
+  renderGalaxyResult,
+} from "../../../../../extensions/orbit/galaxy-tool-wrap";
+import type { GalaxyTool } from "../../../../../extensions/orbit/galaxy-tool-source";
 import { pythonTool } from "../python";
 import { Outcome, type AgentTool, type Artifact } from "../tool";
 import {
@@ -254,5 +258,63 @@ describe("run_python's output", () => {
     const outputId = (result.details as { galaxy: { outputId?: string } }).galaxy.outputId;
     expect(typeof outputId).toBe("string");
     expect(JSON.parse(galaxyOutputStore().get(outputId!)!)).toEqual({ data: big });
+  });
+});
+
+describe("a flavor operation's output", () => {
+  const answering = (data: unknown, success = true) =>
+    flavorOperation({
+      name: "describe_it",
+      execute: async () => renderGalaxyResult("describe_it", { data, success }, 1),
+    } as unknown as GalaxyTool);
+  const run = async (tool: GalaxyTool) =>
+    (await tool.execute("c1", {} as never, undefined, undefined, undefined as never)) as {
+      content: { type: string; text: string }[];
+      structuredContent: unknown;
+      details: { galaxy: { outputId?: string }; artifacts?: Artifact[] };
+    };
+  const artifact = { kind: "test-chart", title: "Read counts", spec: { mark: "bar" } };
+
+  it("reaches the model whole up to the shell tools' limit, past Orbit's spill size", async () => {
+    const data = { schema: "x".repeat(GALAXY_SPILL_BYTES + 5_000) };
+    const result = await run(answering(data));
+    expect(JSON.parse(result.content[0].text)).toEqual({ data, success: true });
+    expect(result.details.galaxy).not.toHaveProperty("outputId");
+  });
+
+  it("is spilled as the shell tools' output is past that limit", async () => {
+    const result = await run(answering({ schema: "x".repeat(SHELL_SPILL_CHARS) }));
+    const outputId = /"outputId":"([^"]+)"/.exec(result.content[0].text)?.[1];
+    expect(result.details.galaxy).not.toHaveProperty("outputId");
+    expect(galaxyOutputStore().get(outputId!)!.length).toBeGreaterThan(SHELL_SPILL_CHARS);
+  });
+
+  it("is left as it is when it was never spilled", async () => {
+    const result = await run(answering({ small: true }));
+    expect(result.content[0].text).toBe(JSON.stringify({ data: { small: true }, success: true }));
+  });
+
+  it("routes its artifact to the details and leaves its kind and title to the model", async () => {
+    const result = await run(answering({ shown: true, artifact }));
+    const routed = {
+      data: { shown: true, artifact: { kind: "test-chart", title: "Read counts" } },
+      success: true,
+    };
+    expect(JSON.parse(result.content[0].text)).toEqual(routed);
+    expect(result.structuredContent).toEqual(routed);
+    expect(result.details.artifacts).toEqual([artifact]);
+  });
+
+  it("keeps its artifact when the result is too large to reach the model whole", async () => {
+    const big = { ...artifact, spec: { mark: "bar", note: "x".repeat(SHELL_SPILL_CHARS) } };
+    const result = await run(answering({ shown: true, artifact: big }));
+    expect(result.content[0].text.length).toBeLessThan(SHELL_SPILL_CHARS);
+    expect(result.details.artifacts).toEqual([big]);
+  });
+
+  it("claims nothing from a refusal", async () => {
+    const result = await run(answering(null, false));
+    expect(result.details).not.toHaveProperty("artifacts");
+    expect(JSON.parse(result.content[0].text)).toEqual({ data: null, success: false });
   });
 });

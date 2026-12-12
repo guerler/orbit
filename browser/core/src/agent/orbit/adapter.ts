@@ -16,6 +16,7 @@ import { galaxyOutputStore } from "../../../../../extensions/orbit/galaxy-output
 import {
   GALAXY_SPILL_BYTES,
   wrapGalaxyTool,
+  type GalaxyCallDetails,
 } from "../../../../../extensions/orbit/galaxy-tool-wrap";
 import type { GalaxyTool } from "../../../../../extensions/orbit/galaxy-tool-source";
 import { truncateMiddle } from "../../../../../shared/truncate-middle.js";
@@ -163,12 +164,35 @@ export function shellTool(tool: AgentTool, host: ShellToolHost): GalaxyTool {
     ...adapted,
     async execute(...args: Parameters<GalaxyTool["execute"]>) {
       const result = await adapted.execute(...args);
-      return {
-        ...result,
-        content: result.content.map((c) =>
-          c.type === "text" ? { ...c, text: capped(tool.name, c.text, GALAXY_SPILL_BYTES) } : c,
-        ),
-      };
+      return RAW_OUTPUT.has(tool.name) ? cut(tool.name, result) : spilled(tool.name, result);
+    },
+  };
+}
+
+export function flavorOperation(tool: GalaxyTool): GalaxyTool {
+  return {
+    ...tool,
+    async execute(...args: Parameters<GalaxyTool["execute"]>) {
+      const result = await tool.execute(...args);
+      let shown = result;
+      if (result.structuredContent !== undefined) {
+        const envelope = result.structuredContent as { data?: unknown };
+        const ctx = { artifacts: { prior: [] as Artifact[], produced: [] as Artifact[] } };
+        const routed = { ...envelope, data: claim(envelope.data, ctx) };
+        const { galaxy, ...details } = (result.details ?? {}) as Partial<GalaxyCallDetails>;
+        const { outputId: _spilled, ...kept } = galaxy ?? ({} as GalaxyCallDetails["galaxy"]);
+        shown = spilled(tool.name, {
+          ...result,
+          content: [{ type: "text", text: JSON.stringify(routed) }],
+          structuredContent: routed as typeof result.structuredContent,
+          details: {
+            ...details,
+            ...(galaxy ? { galaxy: kept } : {}),
+            ...(ctx.artifacts.produced.length ? { artifacts: ctx.artifacts.produced } : {}),
+          },
+        });
+      }
+      return shown;
     },
   };
 }

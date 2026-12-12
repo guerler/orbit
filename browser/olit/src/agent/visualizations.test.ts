@@ -8,20 +8,34 @@ import {
 } from "@galaxyproject/orbit-browser/artifacts";
 import { OLIT_KINDS } from "../artifacts/kinds";
 import type { Galaxy } from "@galaxyproject/orbit-browser/agent";
-import type { Context } from "@galaxyproject/orbit-browser/agent";
-import { claim, connectWeb, Outcome, rendered } from "@galaxyproject/orbit-browser/testing";
 import { HttpError } from "@galaxyproject/orbit-browser/agent";
+import { GalaxyError, runWithEnvelope } from "@galaxyproject/galaxy-ops/browser";
+import { fakeGalaxyContext } from "./fake-galaxy-context";
+import { placedHint } from "./hints";
 import {
-  chartOptions,
-  checkLevel,
-  type ResolveOptions,
-  visualizationTools,
-} from "./visualizations";
-import { resolveParameter } from "./visualization-inputs";
+  getVisualization,
+  getVisualizationDetails,
+  getVisualizationOptions,
+  listVisualizations,
+  listVisualizationsOp,
+} from "./operations/catalog";
+import { vegaDataset } from "./operations/chart";
+import { checkLevel } from "./operations/checks";
+import { OLIT_OPERATIONS } from "./operations";
+import { chartsClient, optionLookup, type Lookup } from "./operations/options";
+import { resolveParameter } from "./operations/inputs";
+import {
+  saveVisualization,
+  showVisualization,
+  showVisualizationOp,
+  VisualizationRefused,
+} from "./operations/visualization";
 
 registerArtifactKinds(OLIT_KINDS);
 
 type Json = Record<string, any>;
+
+type ResolveOptions = (galaxy: Galaxy, web: unknown) => Lookup;
 
 /** A Galaxy answering GETs from `get`, recording what was written. */
 function fakeGalaxy(get: (path: string) => unknown) {
@@ -53,32 +67,65 @@ function fakeCharts(offered: unknown[] = [], { success = true, message = "" } = 
   return Object.assign(resolve, { asked });
 }
 
-const context = (galaxy: unknown) =>
-  ({
-    galaxy: galaxy as Galaxy,
-    artifacts: { prior: [], produced: [] },
-  }) as unknown as Context;
+class Rejected {
+  constructor(readonly error: GalaxyError) {}
+}
 
-function call(name: string, galaxy: unknown, args: Json, charts = fakeCharts()): Promise<any> {
-  const tool = visualizationTools(charts).find((t) => t.name === name)!;
-  return tool.run(args, context(galaxy));
+function operationContext(galaxy: any) {
+  return fakeGalaxyContext(
+    (method, path, body) =>
+      method === "POST"
+        ? galaxy.post(path, body)
+        : method === "PUT"
+          ? galaxy.put(path, body)
+          : galaxy.get(path),
+    galaxy.root ?? "http://galaxy.test/",
+  );
+}
+
+const OPERATIONS: Record<
+  string,
+  (...args: Parameters<typeof showVisualization>) => Promise<unknown>
+> = {
+  show_visualization: showVisualization,
+  save_visualization: saveVisualization,
+  get_visualization_options: getVisualizationOptions,
+  get_visualization: (ctx, _lookup, a) => getVisualization(ctx, a),
+  get_visualization_details: (ctx, _lookup, a) => getVisualizationDetails(ctx, a),
+  vega_dataset: (ctx, _lookup, a) => vegaDataset(ctx, a),
+  list_visualizations: (ctx, _lookup, a) => listVisualizations(ctx, a),
+};
+
+async function call(
+  name: string,
+  galaxy: unknown,
+  args: Json,
+  charts = fakeCharts(),
+): Promise<any> {
+  let out: unknown;
+  try {
+    out = await OPERATIONS[name](
+      operationContext(galaxy),
+      charts(galaxy as Galaxy, undefined),
+      args,
+    );
+  } catch (error) {
+    if (!(error instanceof GalaxyError) || error.http) throw error;
+    out = new Rejected(error);
+  }
+  return out;
 }
 
 /** The payload of a call the tool refused, asserting it was recorded as a failure. */
 function refused(out: unknown): any {
-  expect(out).toBeInstanceOf(Outcome);
-  expect((out as Outcome).isError).toBe(true);
-  const text = (out as Outcome).text;
-  try {
-    return JSON.parse(text);
-  } catch {
-    return text;
-  }
+  expect(out).toBeInstanceOf(Rejected);
+  const { error } = out as Rejected;
+  return error instanceof VisualizationRefused ? error.refusal : error.message;
 }
 
 describe("vega_dataset's description", () => {
   it("charts a per-group statistic straight from the dataset, not through a Galaxy tool", () => {
-    const { description } = visualizationTools().find((t) => t.name === "vega_dataset")!;
+    const { summary: description } = OLIT_OPERATIONS.find((op) => op.name === "vega_dataset")!;
     expect(description).toContain("Vega-Lite computes aggregates, bins and filters itself");
     expect(description).toContain(
       "average, sum or count per group charts straight from the dataset",
@@ -90,7 +137,9 @@ describe("vega_dataset's description", () => {
 
 describe("list_visualizations", () => {
   it("is described as where showing a dataset starts, viewer named or not", () => {
-    const { description } = visualizationTools().find((t) => t.name === "list_visualizations")!;
+    const { summary: description } = OLIT_OPERATIONS.find(
+      (op) => op.name === "list_visualizations",
+    )!;
     expect(description).toContain("structure viewers");
     expect(description).toContain("open or view a dataset in a viewer");
     expect(description).not.toMatch(/chart|plot/i);
@@ -441,9 +490,10 @@ describe("a visualization the server does not have", () => {
       if (path.startsWith("api/datasets/")) return { extension: "tabular", state: "ok" };
       return [{ name: "atlas" }];
     });
-    const out = await call("save_visualization", g, { dataset_id: "d1", visualization: "atlas" });
+    const out = refused(
+      await call("save_visualization", g, { dataset_id: "d1", visualization: "atlas" }),
+    );
     expect(out).toMatchObject({
-      saved: false,
       error: 'Refused: "atlas" is not an installed visualization.',
       hint: "Call list_visualizations without a dataset_id to see what this server offers.",
     });
@@ -1136,10 +1186,7 @@ describe("show_visualization and save_visualization", () => {
       { label: "Column: 1", value: "0" },
       { label: "Column: 2", value: "1" },
     ]);
-  const both = [
-    [show, "shown"],
-    [save, "saved"],
-  ] as const;
+  const both = [show, save];
 
   it("shows and saves the same config, saving only adding where it is kept", async () => {
     const config = { visualization: "plotly", title: "Hydrophobicity", tracks: [{ y: "1" }] };
@@ -1286,11 +1333,10 @@ describe("show_visualization and save_visualization", () => {
   });
 
   it("refuses either way a config that leaves the viewer to pick a column", async () => {
-    for (const [run, key] of both) {
+    for (const run of both) {
       for (const args of [{}, { tracks: [{ x: "0" }] }, { tracks: [{ y: "1" }, {}] }]) {
         const g = plotly();
         const out = refused(await run(g, { visualization: "plotly", ...args }, columns()));
-        expect(out[key]).toBe(false);
         expect(out.error).toMatch(/needs tracks\[\d\]\.y/);
         expect(out.hint).toContain("get_visualization_options");
         expect(g.posted).toBeUndefined();
@@ -1306,49 +1352,36 @@ describe("show_visualization and save_visualization", () => {
     const unoffered = refused(
       await show(plotly(), { visualization: "plotly", tracks: [{ y: "9" }] }, columns()),
     );
-    expect(unoffered.shown).toBe(false);
     expect(unoffered.error).toContain("which this server does not offer");
   });
 
   it("refuses a visualization the server does not have either way", async () => {
-    for (const [run, key] of [
-      [show, "shown"],
-      [save, "saved"],
-    ] as const) {
+    for (const run of both) {
       const g = server();
-      const out = await run(g, { visualization: "not_installed" });
-      expect(out[key]).toBe(false);
+      const out = refused(await run(g, { visualization: "not_installed" }));
       expect(g.posted).toBeUndefined();
       expect(out.error).toContain("not an installed visualization");
     }
   });
 
   it("refuses an installed visualization that cannot render the dataset either way", async () => {
-    for (const [run, key] of [
-      [show, "shown"],
-      [save, "saved"],
-    ] as const) {
+    for (const run of both) {
       const g = server(["atlas"]);
-      const out = await run(g, { visualization: "aladin" });
-      expect(out[key]).toBe(false);
+      const out = refused(await run(g, { visualization: "aladin" }));
       expect(g.posted).toBeUndefined();
       expect(out.can_render_it).toEqual(["atlas"]);
     }
   });
 
   it("refuses a dataset that is not ok yet either way, not blaming its datatype", async () => {
-    for (const [run, key] of [
-      [show, "shown"],
-      [save, "saved"],
-    ] as const) {
+    for (const run of both) {
       const g = fakeGalaxy((path) => {
         if (path.startsWith("api/datasets/")) return { extension: "pdb", state: "queued" };
         if (path.startsWith("api/plugins"))
           return path.includes("dataset_id") ? [] : [{ name: "ngl" }];
         return [];
       });
-      const out = await run(g, { visualization: "ngl" });
-      expect(out[key]).toBe(false);
+      const out = refused(await run(g, { visualization: "ngl" }));
       expect(g.posted).toBeUndefined();
       expect(out.error).toContain('state "queued"');
       expect(out).not.toHaveProperty("can_render_it");
@@ -1425,8 +1458,7 @@ describe("show_visualization and save_visualization", () => {
   });
 
   it("refuses to save Olit itself", async () => {
-    const out = await save(server(), { visualization: "olit" });
-    expect(out).toMatchObject({ saved: false });
+    const out = refused(await save(server(), { visualization: "olit" }));
     expect(out.error).toContain("not an installed visualization");
   });
 
@@ -1454,7 +1486,6 @@ describe("show_visualization and save_visualization", () => {
   it("refuses a track key the plugin does not declare", async () => {
     const g = igv();
     const out = refused(await save(g, { visualization: "igv", tracks: [{ dataset_id: "d1" }] }));
-    expect(out.saved).toBe(false);
     expect(g.posted).toBeUndefined();
     expect(out.error).toContain("dataset_id");
     expect(out.hint).toContain("get_visualization_details");
@@ -1493,7 +1524,6 @@ describe("show_visualization and save_visualization", () => {
     const out = refused(
       await save(g, { visualization: "igv", settings: [{ locus: "chr1:1-100" }] }),
     );
-    expect(out.saved).toBe(false);
     expect(g.posted).toBeUndefined();
     expect(out.error).toContain("one object keyed by parameter name");
   });
@@ -1501,7 +1531,6 @@ describe("show_visualization and save_visualization", () => {
   it("refuses a bare id for an object-valued parameter", async () => {
     const g = igv({ ...IGV, settings: [{ name: "genome", type: "data" }] });
     const out = refused(await save(g, { visualization: "igv", settings: { genome: "hg38" } }));
-    expect(out.saved).toBe(false);
     expect(g.posted).toBeUndefined();
     expect(out.error).toBe('Refused: "genome" takes an entry, {"id": ...}, not "hg38".');
     expect(out.hint).toContain("get_visualization_options");
@@ -1537,7 +1566,6 @@ describe("show_visualization and save_visualization", () => {
         settings: { locus: "chr1:1-2", origin: "igv", genome: { id: "hg38" } },
       }),
     );
-    expect(out.saved).toBe(false);
     expect(g.posted).toBeUndefined();
     expect(out.error).toBe('Refused: settings declares no parameter "origin".');
     expect(out.hint).toBe(
@@ -1579,7 +1607,6 @@ describe("show_visualization and save_visualization", () => {
         settings: { source: { origin: "remote" } },
       }),
     );
-    expect(out.saved).toBe(false);
     expect(out.error).toContain("selects the case");
     expect(out.error).toContain('"igv"');
     expect(out.error).toContain('"builtin"');
@@ -1621,7 +1648,6 @@ describe("show_visualization and save_visualization", () => {
     const out = refused(
       await save(g, { visualization: "igv", tracks: [{ type: { value: "scatter" } }] }),
     );
-    expect(out.saved).toBe(false);
     expect(g.posted).toBeUndefined();
     expect(out.error).toBe('Refused: "type" takes string, not an object.');
     expect(out.hint).toBeUndefined();
@@ -1749,7 +1775,6 @@ describe("show_visualization and save_visualization", () => {
     const out = refused(
       await igvGenome(g, fakeCharts([{ label: "mm10", value: OFFERED_MM10 }]), { id: "mm99" }),
     );
-    expect(out.saved).toBe(false);
     expect(g.posted).toBeUndefined();
     expect(out.error).toBe(
       'Refused: source.genome names "mm99", which this server does not offer.',
@@ -1760,7 +1785,6 @@ describe("show_visualization and save_visualization", () => {
   it("names the cases that might hold a value when this one offers nothing", async () => {
     const g = igv(CONDITIONAL);
     const out = refused(await igvGenome(g, fakeCharts([]), OFFERED_MM10));
-    expect(out.saved).toBe(false);
     expect(g.posted).toBeUndefined();
     expect(out.error).toContain('origin="igv"');
     expect(out.hint).toContain("builtin");
@@ -1772,7 +1796,6 @@ describe("show_visualization and save_visualization", () => {
     const out = refused(
       await igvGenome(g, fakeCharts([], { message: "no route to host" }), INVENTED_MM10),
     );
-    expect(out.saved).toBe(false);
     expect(g.posted).toBeUndefined();
     expect(out.error).toBe(
       "Refused: source.genome could not be checked, because this server's options for it could " +
@@ -1789,7 +1812,6 @@ describe("show_visualization and save_visualization", () => {
         fakeCharts([], { message: "no route to host" }),
       ),
     );
-    expect(out.shown).toBe(false);
     expect(out.error).toContain("could not be checked");
   });
 
@@ -1816,7 +1838,6 @@ describe("show_visualization and save_visualization", () => {
     const invented = refused(
       await save(g, { visualization: "atlas", settings: { table: { id: "b" } } }, offered),
     );
-    expect(invented.saved).toBe(false);
     expect(offered.asked.map((a) => a.input.name)).toEqual(["table", "table"]);
   });
 
@@ -1854,7 +1875,6 @@ describe("show_visualization and save_visualization", () => {
         fakeCharts([{ label: "a", value: { id: "a" } }]),
       ),
     );
-    expect(out.saved).toBe(false);
   });
 
   it("names the dataset a refusal's options were resolved with", async () => {
@@ -1874,7 +1894,6 @@ describe("show_visualization and save_visualization", () => {
       ),
     );
     expect(asked).toEqual(["d1"]);
-    expect(out.saved).toBe(false);
     expect(out.hint).toContain("1 value(s) are offered");
     expect(out.hint).toContain('dataset_id="d1"');
   });
@@ -1890,28 +1909,25 @@ describe("artifact claim", () => {
     return [];
   });
 
-  async function dispatch(name: string, args: Json) {
-    const ctx = context(galaxy);
-    const tool = visualizationTools(fakeCharts()).find((t) => t.name === name)!;
-    const text = rendered({ data: claim(await tool.run(args, ctx), ctx) });
-    return { produced: ctx.artifacts.produced, data: JSON.parse(text).data };
-  }
-
-  it("routes a renderable artifact to the shell and only a reference to the model", async () => {
-    const { produced, data } = await dispatch("show_visualization", {
-      dataset_id: DATASET,
-      visualization: "ngl",
-    });
-    expect(produced).toHaveLength(1);
-    expect(produced[0].kind).toBe("visualization");
-    expect(produced[0]).toMatchObject({ visualization: "ngl", dataset_id: DATASET });
-    expect(data.artifact).toEqual({ kind: "visualization", title: data.title });
+  it("hands a renderable artifact to the shell's claim", async () => {
+    const envelope = await runWithEnvelope(
+      showVisualizationOp,
+      { datasetId: DATASET, visualization: "ngl" },
+      operationContext(galaxy),
+    );
+    const artifact = (envelope.data as { artifact: Artifact }).artifact;
+    expect(artifact.kind).toBe("visualization");
+    expect(artifact).toMatchObject({ visualization: "ngl", dataset_id: DATASET });
   });
 
-  it("leaves a tool without an artifact untouched", async () => {
-    const { produced, data } = await dispatch("list_visualizations", { dataset_id: DATASET });
-    expect(produced).toEqual([]);
-    expect(data).toHaveProperty("visualizations");
+  it("carries no artifact from a tool that renders nothing", async () => {
+    const envelope = await runWithEnvelope(
+      listVisualizationsOp,
+      { datasetId: DATASET },
+      operationContext(galaxy),
+    );
+    expect(envelope.data).toHaveProperty("visualizations");
+    expect(envelope.data).not.toHaveProperty("artifact");
   });
 });
 
@@ -1952,15 +1968,13 @@ describe("vega_dataset", () => {
   });
 
   it("refuses a spec vega-lite rejects", async () => {
-    const out = await chart({ mark: "nonsense" });
-    expect(out.charted).toBe(false);
-    expect(out.error).toContain("Refused: vega-lite rejects this spec");
+    const out = refused(await chart({ mark: "nonsense" }));
+    expect(out).toContain("Refused: vega-lite rejects this spec");
   });
 
   it("refuses a spec the build refuses", async () => {
-    const out = await chart({ mark: "point", data: { values: [] } });
-    expect(out.charted).toBe(false);
-    expect(out.error).toContain("Refused: the spec names its own data");
+    const out = refused(await chart({ mark: "point", data: { values: [] } }));
+    expect(out).toContain("Refused: the spec names its own data");
   });
 
   it("notes a quantitative encoding on a text column", async () => {
@@ -1975,12 +1989,13 @@ describe("vega_dataset", () => {
   it("says how a chart goes into the record", async () => {
     const out = await chart({ mark: "point", encoding: { x: { field: "col:2" } } });
     expect(out.charted).toBe(true);
-    expect(out.hint).toContain("{{artifact}}");
+    expect(out).not.toHaveProperty("hint");
+    expect(await placedHint("vega_dataset", out)).toContain("{{artifact}}");
   });
 
   it("refuses a dataset galaxy cannot read", async () => {
-    const out = await chart({ mark: "point" }, {});
-    expect(out).toEqual({ charted: false, error: 'No dataset "d1" is readable.' });
+    const out = refused(await chart({ mark: "point" }, {}));
+    expect(out).toBe('No dataset "d1" is readable.');
   });
 });
 
@@ -1991,7 +2006,7 @@ describe("galaxy-charts option resolution", () => {
       seen.push(path);
       return { columns: ["name", "value"], fields: [["hg38", "hg38.fa"]] };
     });
-    const out = await chartOptions(g as unknown as Galaxy, connectWeb())(
+    const out = await optionLookup(chartsClient(operationContext(g)))(
       { type: "data_table", tables: ["t1"] },
       {},
     );
@@ -2004,7 +2019,7 @@ describe("galaxy-charts option resolution", () => {
 
   it("reports a request that could not be read", async () => {
     const g = fakeGalaxy(() => ({ history_id: null }));
-    const out = await chartOptions(g as unknown as Galaxy, connectWeb())(
+    const out = await optionLookup(chartsClient(operationContext(g)))(
       { type: "data" },
       { datasetId: "d9" },
     );
@@ -2018,11 +2033,11 @@ describe("galaxy-charts option resolution", () => {
       reads += 1;
       return { metadata_column_types: { 0: "int" } };
     });
-    const call = chartOptions(g as unknown as Galaxy, connectWeb());
+    const call = optionLookup(chartsClient(operationContext(g)));
     await call({ type: "data_column" }, { datasetId: "d9" });
     await call({ type: "data_column", is_number: "true" }, { datasetId: "d9" });
     expect(reads).toBe(1);
-    await chartOptions(g as unknown as Galaxy, connectWeb())(
+    await optionLookup(chartsClient(operationContext(g)))(
       { type: "data_column" },
       { datasetId: "d9" },
     );
