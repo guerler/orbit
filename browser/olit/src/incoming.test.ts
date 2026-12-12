@@ -44,6 +44,14 @@ describe("view", () => {
       question: undefined,
     });
   });
+
+  it("reads the capability grant Galaxy narrows the agent to, ignoring anything but a list", () => {
+    const grant = (capabilities: unknown) =>
+      parseIncoming(container({ visualization_config: { capabilities } })).capabilities;
+    expect(grant(["llm", "read"])).toEqual(["llm", "read"]);
+    expect(grant("llm,read")).toBeUndefined();
+    expect(grant(undefined)).toBeUndefined();
+  });
 });
 
 describe("plugin", () => {

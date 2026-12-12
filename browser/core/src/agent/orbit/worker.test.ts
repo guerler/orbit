@@ -568,10 +568,13 @@ describe("the Orbit worker", { timeout: 30_000 }, () => {
       [() => toolCall("update_history", { history_id: "h1", deleted: true }), () => text("ok")],
       ["llm", "read"],
     );
+    const handled = vi.spyOn(fake, "handle");
     send({ type: "submit", text: "delete my history" });
     await vi.waitFor(() => expect(prompts).toHaveLength(2), { timeout: 10_000 });
     expect(prompts[0]).toContain('"get_histories"');
     expect(prompts[0]).not.toContain('"update_history"');
+    expect(prompts[0]).not.toContain('"run_python"');
+    expect(handled.mock.calls.map(([r]) => r.method).filter((m) => m !== "GET")).toEqual([]);
     // Not run, so nothing asked the user.
     expect(seen("confirm")).toHaveLength(0);
     // A read-only conversation keeps no record.

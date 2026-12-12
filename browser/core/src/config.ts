@@ -1,5 +1,6 @@
 /** The agent's config, assembled from where the page was launched and dev env vars. */
 import { providerById } from "./agent/providers";
+import type { Capability } from "./agent/tool";
 import type { Credentials } from "./credentials";
 
 export interface Launched {
@@ -10,6 +11,7 @@ export interface Launched {
    * plugin, so only a flavor it hosts that way has one; without it there is no "galaxy" provider.
    */
   galaxyChatUrl?: string;
+  capabilities?: Capability[];
 }
 
 export function buildConfig(incoming: Launched, creds?: Credentials | null) {
@@ -35,5 +37,6 @@ export function buildConfig(incoming: Launched, creds?: Credentials | null) {
     ai_keep_recent_tokens: Number(process.env.llm_keep_recent_tokens) || undefined,
     galaxy_root: incoming.root,
     dataset_id: incoming.datasetId,
+    capabilities: incoming.capabilities,
   };
 }

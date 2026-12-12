@@ -40,6 +40,7 @@ export function shellOptions(
     galaxyRoot: incoming.root,
     datasetId: incoming.datasetId,
     galaxyChatUrl: `${incoming.root}api/plugins/${incoming.plugin}`,
+    capabilities: incoming.capabilities,
     pyodideURL: new URL(`${incoming.root}${base}static/pyodide`, document.baseURI).href,
     createWorker: () => new Worker(new URL("./worker.ts", import.meta.url), { type: "module" }),
     ...OLIT_ARTIFACTS,

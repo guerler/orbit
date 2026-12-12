@@ -1,4 +1,5 @@
 /** Thin adapter for the Charts framework `data-incoming` contract. */
+import type { Capability } from "@galaxyproject/orbit-browser/agent";
 
 /** Default view: Olit runs as a regular visualization. */
 export const VISUALIZATION_VIEW = "visualization";
@@ -24,6 +25,7 @@ export interface OlitIncoming {
   exchangeId?: string;
   /** Chat view: question to ask in a new conversation. */
   question?: string;
+  capabilities?: Capability[];
 }
 
 /** Reads Galaxy's data-incoming config; takes `visualization_id` from the page query if missing. */
@@ -45,6 +47,7 @@ export function parseIncoming(container: HTMLElement, hostSearch = ""): OlitInco
     datasetId: config.dataset_id,
     exchangeId: typeof config.exchange_id === "string" ? config.exchange_id : undefined,
     question: typeof config.question === "string" ? config.question : undefined,
+    capabilities: Array.isArray(config.capabilities) ? config.capabilities.map(String) : undefined,
   };
 }
 
