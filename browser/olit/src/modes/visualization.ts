@@ -26,7 +26,11 @@ export const visualizationMode: OlitMode = {
         { savedId: incoming.visualizationId, datasetId: incoming.datasetId },
         {
           savedState: (saved) =>
-            tellHost({ visualization_saved: saved }, mounting?.element ?? window.parent),
+            tellHost(
+              { visualization_saved: saved },
+              mounting?.element ?? window.parent,
+              new URL(incoming.root, document.baseURI).origin,
+            ),
         },
       ),
       signal: mounting?.signal,

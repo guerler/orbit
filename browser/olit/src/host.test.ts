@@ -10,12 +10,21 @@ afterEach(() => {
 });
 
 describe("tellHost", () => {
-  it("posts to the parent window as a Galaxy visualization", () => {
+  it("posts to the parent window as a Galaxy visualization, on its own origin only", () => {
     const parent = { postMessage: vi.fn() };
     Object.defineProperty(window, "parent", { value: parent, configurable: true });
     tellHost({ visualization_saved: false });
     expect(parent.postMessage.mock.calls).toEqual([
-      [{ from: "galaxy-visualization", visualization_saved: false }, "*"],
+      [{ from: "galaxy-visualization", visualization_saved: false }, window.location.origin],
+    ]);
+  });
+
+  it("posts on Galaxy's origin when it is given one", () => {
+    const parent = { postMessage: vi.fn() };
+    Object.defineProperty(window, "parent", { value: parent, configurable: true });
+    tellHost({ visualization_saved: true }, window.parent, "https://galaxy.example.org");
+    expect(parent.postMessage.mock.calls).toEqual([
+      [{ from: "galaxy-visualization", visualization_saved: true }, "https://galaxy.example.org"],
     ]);
   });
 
@@ -23,7 +32,7 @@ describe("tellHost", () => {
     const posted = vi.spyOn(window, "postMessage").mockImplementation(() => {});
     tellHost({ visualization_saved: true }, window);
     expect(posted.mock.calls).toEqual([
-      [{ from: "galaxy-visualization", visualization_saved: true }, "*"],
+      [{ from: "galaxy-visualization", visualization_saved: true }, window.location.origin],
     ]);
   });
 });
