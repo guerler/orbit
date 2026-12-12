@@ -227,6 +227,28 @@ describe("a conversation without a page", { timeout: 30_000 }, () => {
   });
 });
 
+describe("a session's tools", { timeout: 30_000 }, () => {
+  it("leaves out the tools a session withholds by name", async () => {
+    const { requests } = await turn([{ text: "ok" }], { withhold_tools: ["build_collection"] });
+    const names = requests[0].tools.map((t: { function: { name: string } }) => t.function.name);
+    expect(names).toContain("create_history");
+    expect(names).not.toContain("build_collection");
+  });
+
+  it("offers build_collection when nothing is withheld", async () => {
+    const { requests } = await turn([{ text: "ok" }]);
+    const names = requests[0].tools.map((t: { function: { name: string } }) => t.function.name);
+    expect(names).toContain("build_collection");
+  });
+
+  it("refuses to withhold a tool it does not have", async () => {
+    server([{ text: "ok" }]);
+    await expect(open({ withhold_tools: ["no_such_tool"] })).rejects.toThrow(
+      "cannot withhold unknown tools: no_such_tool",
+    );
+  });
+});
+
 describe("a restart, as a browser with nothing stored does it", { timeout: 30_000 }, () => {
   const RECORD = {
     id: "p7",

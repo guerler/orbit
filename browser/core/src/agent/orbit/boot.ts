@@ -34,6 +34,7 @@ import { orbitGrant } from "./grants";
 import {
   registerBrowserLayers,
   registerFlavorLayers,
+  registerPublishGate,
   type FlavorLayerHost,
   type LayerHost,
 } from "./layers";
@@ -81,7 +82,12 @@ export interface OrbitBootOptions {
   pollWake?: () => void;
   host?: Pick<
     PiHostOptions,
-    "models" | "beforeStart" | "onLateCompletion" | "afterExecute" | "beforeCommandInput"
+    | "models"
+    | "beforeStart"
+    | "onLateCompletion"
+    | "afterExecute"
+    | "beforeCommandInput"
+    | "withhold"
   >;
 }
 
@@ -156,6 +162,7 @@ export function registerOrbit(
 ): void {
   loom(host.api);
   for (const tool of options.shellTools ?? []) host.api.registerTool(tool);
+  registerPublishGate(host.api);
   if (options.layers) registerBrowserLayers(host.api, options.layers);
   if (options.flavorLayers) registerFlavorLayers(host.api, options.flavorLayers);
 }
