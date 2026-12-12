@@ -39,8 +39,7 @@ const chart = {
 function layer(artifacts: Artifact[] = []) {
   let handler!: Handler;
   registerBrowserLayers({ on: (_event: string, h: Handler) => void (handler = h) } as never, {
-    brandName: "Olit",
-    shellTools: () => new Set(["lineage_report", "vega_dataset", "run_python"]),
+    shellTools: () => new Set(["build_collection", "vega_dataset", "run_python"]),
     artifacts: async () => artifacts,
   });
   return (toolName: string, input: Record<string, unknown>) =>
@@ -58,10 +57,10 @@ describe("the browser layers", () => {
   it("send a Galaxy call aimed at a shell tool back to it, in the browser brain's words", async () => {
     const call = layer();
     const reasons = [
-      await call("run_tool", { history_id: "h1", tool_id: "lineage_report", inputs: {} }),
+      await call("run_tool", { history_id: "h1", tool_id: "build_collection", inputs: {} }),
       await call("run_tool", { history_id: "h1", tool_id: "vega_dataset", inputs: {} }),
       await call("search_tools_by_name", { query: "vega_dataset" }),
-      await call("search_tools_by_name", { query: "lineage_report" }),
+      await call("search_tools_by_name", { query: "build_collection" }),
     ].map((r) => r?.reason);
     expect(reasons).toEqual(MISROUTES);
     // A real Galaxy tool passes.
@@ -97,7 +96,7 @@ describe("the browser layers", () => {
 
   it("leave Orbit's own tools alone", async () => {
     const call = layer();
-    expect(await call("galaxy_job_record", { tool_id: "lineage_report" })).toBeUndefined();
+    expect(await call("galaxy_job_record", { tool_id: "build_collection" })).toBeUndefined();
   });
 });
 

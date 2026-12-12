@@ -203,7 +203,10 @@ async function tools(flavor: AgentFlavor, brand: Brand) {
   // Schema 1 keeps every key the agents repo reads: an operation's declared result shape, or null
   // (galaxy-ops 0.3.1 declares none).
   const declared = new Map(
-    allOperations.map((op) => [op.name, (op as { result?: unknown }).result ?? null]),
+    [...allOperations, ...operations].map((op) => [
+      op.name,
+      (op as { result?: unknown }).result ?? null,
+    ]),
   );
   const out: Record<string, unknown> = {};
   for (const { function: tool } of full.tools) {
