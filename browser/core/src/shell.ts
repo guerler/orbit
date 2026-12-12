@@ -70,7 +70,7 @@ export interface LaunchContext {
   stop?: string;
   /** Said after the ready line. */
   greeting?: string;
-  /** Question to ask in a new conversation once the page is ready. */
+  /** Question to put into a new conversation's input once the page is ready, never sent. */
   ask?: string;
 }
 
@@ -125,8 +125,8 @@ export interface OrbitBrowserHandle {
   /** End the agent's worker, detach what the shell attached to `container` and outside it, and empty it. */
   dispose(): void;
   /**
-   * Ask `question` in a new conversation once the page is ready, after the questions asked before
-   * it. A run in progress is held, as New would hold it.
+   * Put `question` into a new conversation's input once the page is ready, without sending it;
+   * a later question replaces it. A run in progress is held, as New would hold it.
    */
   ask(question: string): void;
   /** Resolves once no save is running; a host waits for it before it replaces the conversation. */
@@ -201,9 +201,9 @@ export async function mountOrbitBrowser(
   if (el.save && sessions?.label) el.save.title = sessions.label;
   const mounted = new AbortController();
   let started: AgentClient | undefined;
-  /** Questions from the host, each asked in a new conversation, in the order they came. */
-  const asks: string[] = [];
-  /** Asks the next question once the page can; set once the page is up. */
+  /** The host's latest question, until it is put into a new conversation's input. */
+  let asked: string | undefined;
+  /** Puts the question into the input once the page can; set once the page is up. */
   let askNext = () => {};
   /** The save running, if any: nothing changes the conversation until it ends. */
   let saving: Promise<void> | undefined;
@@ -217,7 +217,7 @@ export async function mountOrbitBrowser(
       styles.forEach((style) => style.remove());
     },
     ask(question) {
-      asks.push(question);
+      asked = question;
       askNext();
     },
     settled: async () => saving,
@@ -256,13 +256,12 @@ export async function mountOrbitBrowser(
   const galaxy = connectGalaxy({ root: config.galaxy_root, credentials });
   const launch = await (options.launch ?? currentHistoryLaunch)(galaxy);
   if (mounted.signal.aborted) return handle;
-  if (launch.ask) asks.push(launch.ask);
+  if (launch.ask) asked = launch.ask;
   if (launch.stop) {
     chat.addErrorMessage(launch.stop);
     el.input.disabled = true;
     el.send.disabled = true;
-    askNext = () =>
-      chat.addErrorMessage(`Could not ask "${asks.shift()}": this page cannot start.`);
+    askNext = () => chat.addErrorMessage(`Could not ask "${asked}": this page cannot start.`);
     return handle;
   }
   let savedId = launch.saved?.id;
@@ -449,15 +448,16 @@ export async function mountOrbitBrowser(
   /** "Use it here", offered while another tab holds the session. */
   let take: HTMLButtonElement | undefined;
 
-  /** Asks the host's next question in an empty conversation, starting one when needed. */
+  /** Puts the host's question into an empty conversation's input, starting one when needed. */
   askNext = () => {
-    if (asks.length && ready && !saving && afterReset === undefined) {
+    if (asked !== undefined && ready && !saving && afterReset === undefined) {
       if (view.turns || busy) {
         startNew(busy);
       } else {
-        el.input.value = asks.shift()!;
-        submit();
-        askNext();
+        el.input.value = asked;
+        asked = undefined;
+        el.input.focus();
+        autosize(el.input);
       }
     }
   };

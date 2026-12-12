@@ -63,6 +63,8 @@ const ready = (frame) =>
     const last = async (type) => (await reports(type)).at(-1);
     const command = (given) => page.evaluate((c) => window.__command(c), given);
     const text = () => frame.locator("#messages").innerText();
+    const inInput = (question) => until(async () => (await frame.locator("#input").inputValue()) === question, 60000);
+    const send = () => frame.locator("#send-btn").click({ timeout: 30000 });
 
     check("the chat boots", await ready(frame));
     check("its first message says it is ready", (await reports("ready")).length === 1, JSON.stringify((await host()).reports));
@@ -71,7 +73,11 @@ const ready = (frame) =>
         JSON.stringify((await host()).reports));
 
     await command({ type: "ask", question: "remember this" });
-    check("an asked question is answered",
+    check("a question from Galaxy is put into the input", await inInput("remember this"));
+    await new Promise((r) => setTimeout(r, 2000));
+    check("and is not sent until the user sends it", !/remember this/.test(await text()), (await text()).slice(-200));
+    await send();
+    check("a sent question is answered",
         await until(async () => /remember this[\s\S]*Noted\./.test(await text()), 60000), (await text()).slice(-200));
     check("asking reports unsaved", (await last("unsaved"))?.value === true, JSON.stringify(await reports("unsaved")));
     check("asking keeps the page and its worker", (await host()).page === "first" && (await host()).workers === 1,
@@ -98,29 +104,32 @@ const ready = (frame) =>
         window.__command({ type: "open", exchange_id: id });
         window.__command({ type: "ask", question: "and then?" });
     }, savedId);
-    check("a question after an open is asked in a new conversation",
+    check("a question after an open is put into a new conversation's input", await inInput("and then?"));
+    await send();
+    check("it is answered there",
         await until(async () => /and then\?[\s\S]*Noted\./.test(await text()) && !/remember this/.test(await text()), 60000),
         (await text()).slice(-300));
     const after = (await host()).reports.slice(before).filter((r) => r.type === "active").map((r) => r.exchange_id);
     check("the open ran before the question", JSON.stringify(after) === JSON.stringify([savedId, null]), JSON.stringify(after));
     check("both kept the page", (await host()).page === "first" && (await host()).workers === 3, JSON.stringify(await host()));
 
-    // Two questions at once: neither is dropped.
+    // Two questions at once: the later one is in the input, and neither is sent.
     await page.evaluate(() => {
         window.__command({ type: "ask", question: "first of two" });
         window.__command({ type: "ask", question: "second of two" });
     });
-    check("the second of two questions is asked",
-        await until(async () => /second of two[\s\S]*Noted\./.test(await text()), 60000), (await text()).slice(-300));
-    check("asking the second holds the first's running turn, visibly",
-        /Its running turn stopped; Galaxy jobs it started are still watched\./.test(await text()), (await text()).slice(-300));
+    check("the later of two questions is put into the input", await inInput("second of two"));
+    check("neither is sent", !/of two/.test(await text()), (await text()).slice(-300));
 
     await fetch(`${STUB}/__script?name=slow-once`);
     const already = await calls();
-    await command({ type: "ask", question: "answer slowly" });
+    await frame.locator("#input").fill("answer slowly");
+    await send();
     check("the answer is in flight", await until(async () => (await calls()) > already));
     await command({ type: "ask", question: "the next question" });
-    check("a question during an answer is answered in a new conversation",
+    check("a question during an answer is put into a new conversation's input", await inInput("the next question"));
+    await send();
+    check("it is answered there",
         await until(async () => /the next question[\s\S]*The answer after the reload\./.test(await text()), 60000),
         (await text()).slice(-300));
     check("it says the running turn stopped", /Its running turn stopped/.test(await text()));
@@ -135,7 +144,8 @@ const ready = (frame) =>
     await page.evaluate(() => window.__foreign({ type: "ask", question: "from another frame" }));
     await new Promise((r) => setTimeout(r, 3000));
     check("a command from another frame is ignored",
-        !/from another frame/.test(await text()) && (await host()).reports.length === asked, (await text()).slice(-200));
+        (await frame.locator("#input").inputValue()) !== "from another frame" && (await host()).reports.length === asked,
+        await frame.locator("#input").inputValue());
     check("only one element was ever mounted", (await host()).mounts.length === 1 && (await host()).page === "first",
         JSON.stringify(await host()));
 

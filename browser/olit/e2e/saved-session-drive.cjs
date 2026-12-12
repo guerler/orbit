@@ -162,15 +162,13 @@ async function save(frame) {
     );
     check("it reports the chat view only", (await shown(missing.page)) === null, JSON.stringify((await hosted(missing.page)).reports));
 
-    // A question from Galaxy, asked in a new conversation.
+    // A question from Galaxy, put into a new conversation's input and not sent.
     const asked = await machine(browser, `${HOST}?question=${encodeURIComponent("count my datasets please")}&element=1&view=chat`);
-    const answered = await asked.frame
-        .locator("text=Noted.")
-        .last()
-        .waitFor({ timeout: 60000 })
-        .then(() => true, () => false);
+    const inInput = asked.ready && (await asked.frame.locator("#input").inputValue()) === "count my datasets please";
+    await new Promise((r) => setTimeout(r, 2000));
     const askedText = await asked.frame.locator("#messages").innerText();
-    check("the question is asked once ready", answered && askedText.includes("count my datasets please"));
+    check("the question is put into the input once ready, unsent", inInput && !askedText.includes("count my datasets please"),
+        askedText.slice(-200));
 
     const failed = results.filter((r) => !r.ok);
     console.log(`\n${results.length - failed.length}/${results.length} checks passed`);
