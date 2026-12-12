@@ -1,5 +1,5 @@
 // Switching provider after boot must not require clearing browser storage by hand,
-// and must not discard the conversation, which lives in the browser's files (OPFS).
+// and must not discard the conversation: the switch applies in place, without a reload.
 const { chromium } = require("playwright");
 const offline = require("../../e2e/offline.cjs");
 const openPicker = require("./open-picker.cjs");
@@ -34,6 +34,11 @@ function check(name, ok, detail) {
     const label = await page.textContent("#model-btn");
     check("button names the active provider and model", /openrouter/.test(label), label);
 
+    await page.fill("#input", "kept across the switch");
+    await page.click("#send-btn");
+    await page.waitForFunction(() => document.body.innerText.includes("kept across the switch"), null, { timeout: 10000 });
+    await page.waitForFunction(() => !document.querySelector("#send-btn")?.classList.contains("hidden"), null, { timeout: 60000 });
+
     await page.click("#model-btn");
     check("picker reopens without clearing storage",
         await settled(page.waitForSelector("#cred-overlay:not(.hidden)", { timeout: 10000 })));
@@ -46,7 +51,9 @@ function check(name, ok, detail) {
     const switched = await settled(page.waitForFunction(
         () => (document.querySelector("#model-btn")?.textContent || "").includes("deepseek"),
         null, { timeout: 20000 }));
-    check("switch took effect after reload", switched, await page.textContent("#model-btn"));
+    check("switch took effect", switched, await page.textContent("#model-btn"));
+    check("the conversation survives the switch",
+        (await page.evaluate(() => document.body.innerText)).includes("kept across the switch"));
     const stored = await page.evaluate(() => sessionStorage.getItem("olit.credentials"));
     check("stored credentials replaced", stored.includes("deepseek") && !stored.includes("k1"), stored);
     check("overlay does not reappear once switched",

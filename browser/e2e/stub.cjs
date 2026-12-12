@@ -58,6 +58,9 @@ let bootDelay = 0;          // ms the agent's user lookup waits, so a drive can 
 let galaxyUp = true;        // /api/version answers, which is what the agent probes for reachability
 let rateLimited = 0;
 let calls = 0;
+let currentHistory = "h1";
+let chatSerial = 1;
+const MAX_CHAT_SIZE = 16 * 1024 * 1024;
 const seen = [];            // every Galaxy request the agent actually made
 const cookies = [];         // each Galaxy request's URL and the session cookie it carried
 const prompts = [];         // what the agent sent us, so compaction can be checked
@@ -397,7 +400,9 @@ const server = http.createServer(async (req, res) => {
         jobState = "queued";
         rateLimited = 0;
         calls = 0;
-        for (const list of [seen, cookies, prompts, visualizationWrites]) list.length = 0;
+        currentHistory = "h1";
+        chatSerial = 1;
+        for (const list of [seen, cookies, prompts, visualizationWrites, chatWrites]) list.length = 0;
         pages.clear();
         visualizations.clear();
         chats.clear();
@@ -425,6 +430,10 @@ const server = http.createServer(async (req, res) => {
     if (url.startsWith("/__forget")) {
         prompts.length = 0;
         return json(res, 200, { prompts: 0 });
+    }
+    if (url.startsWith("/__history")) {
+        currentHistory = new URL(url, "http://x").searchParams.get("id") || "h1";
+        return json(res, 200, { current: currentHistory });
     }
     if (url.startsWith("/__seen")) return json(res, 200, { seen, calls, prompts, cookies });
     if (url.startsWith("/__job")) {
@@ -600,7 +609,9 @@ const server = http.createServer(async (req, res) => {
         }
         if (script === "notebook") {
             // The conversation's first notebook write leaves page_id out; the call makes the page.
-            const call = { name: "update_page", arguments: JSON.stringify({ content: "# Notebook\n\n## Plan\nthe stub's plan\n" }) };
+            const asked = [...messages].reverse().find((m) => m.role === "user");
+            const entry = typeof asked?.content === "string" ? asked.content : "";
+            const call = { name: "update_page", arguments: JSON.stringify({ content: `# Notebook\n\n## Plan\nthe stub's plan\n\n## Entry\n${entry}\n` }) };
             return answer(last.role === "tool"
                 ? message(`Notebook written: ${String(last.content).slice(0, 200)}`)
                 : message("", [{ id: "call_1", type: "function", function: call }]));
@@ -747,7 +758,7 @@ const server = http.createServer(async (req, res) => {
     if (url.startsWith("/api/visualizations")) {
         const id = url.split("?")[0].split("/")[3];
         if (req.method === "GET") {
-            if (!id) return json(res, 200, [...visualizations.values()]);
+            if (!id) return json(res, 200, [...visualizations.values()].filter((v) => !v.deleted));
             const found = visualizations.get(id);
             return found ? json(res, 200, found) : json(res, 404, { err_msg: "Visualization not found" });
         }
@@ -767,6 +778,9 @@ const server = http.createServer(async (req, res) => {
         }
         const found = visualizations.get(id);
         if (!found) return json(res, 404, { err_msg: "Visualization not found" });
+        const user = /galaxysession=/.test(req.headers.cookie || "") ? "u1" : undefined;
+        if (!user || found.user_id !== user) return json(res, 403, { err_msg: "Visualization is not owned by user." });
+        found.deleted = Boolean(body.deleted || found.deleted);
         found.title = body.title || found.title;
         found.latest_revision = { config: body.config || found.latest_revision.config, title: found.title };
         return json(res, 200, { id });
@@ -783,7 +797,7 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, contents);
     }
     if (url.includes("/api/histories")) return json(res, 200, { id: "h1", name: "stub" });
-    if (url.startsWith("/history/current_history_json")) return json(res, 200, { id: "h1", name: "stub" });
+    if (url.startsWith("/history/current_history_json")) return json(res, 200, { id: currentHistory, name: "stub" });
     return json(res, 200, {});
 });
 
