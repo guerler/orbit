@@ -28,6 +28,13 @@ describe("the confirmation modal", () => {
     expect(escape.defaultPrevented).toBe(false);
   });
 
+  it("focuses the answer that declines, so a stray Enter does not confirm", () => {
+    const { confirm, $ } = modal();
+    document.body.appendChild($("#ext-overlay").parentElement!);
+    confirm.show("1", { title: "Confirm", message: "Delete history h1" });
+    expect(document.activeElement).toBe($("#ext-deny"));
+  });
+
   it("takes down a confirmation the agent withdrew, without answering it", () => {
     const { confirm, respond, note, open, accept } = modal();
     confirm.show("1", { title: "Confirm", message: "Delete history h1" });
