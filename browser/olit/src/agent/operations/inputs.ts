@@ -1,11 +1,9 @@
 import { parseValues, selectCase, type InputElementType } from "galaxy-charts/runtime";
 import { quote } from "@galaxyproject/orbit-browser/agent";
-type Json = Record<string, any>;
+
+import { isObject, type Json } from "./common";
 
 export type Types = Record<string, Json>;
-
-const isObject = (value: unknown): value is Json =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** What a value looks like before the model replaces it, by what the type stores. */
 const SCALAR_PLACEHOLDER: Record<string, unknown> = {

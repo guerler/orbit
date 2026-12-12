@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Galaxy } from "@galaxyproject/orbit-browser/agent";
 
-import { catalogMissHint } from "./hints";
+import { catalogMissHint, placedHint } from "./hints";
 
 function plugins(installed: { name: string; html?: string; tags?: string[] }[]) {
   const asked: string[] = [];
@@ -104,5 +104,23 @@ describe("catalogMissHint", () => {
     const { galaxy, asked } = plugins(VIEWERS);
     expect(await catalogMissHint(galaxy, "get_histories", { query: "plotly" }, [])).toBeUndefined();
     expect(asked).toEqual([]);
+  });
+});
+
+describe("the guidance on a placed visualization", () => {
+  const artifact = { kind: "visualization", title: "ngl of peptide.pdb" };
+
+  it("tells the model what a shown or saved visualization leaves it to do", async () => {
+    const shown = await placedHint("show_visualization", { shown: true, artifact });
+    expect(shown).toContain("Nothing was added to Galaxy");
+    expect(shown).toContain("{{artifact}}");
+    const saved = await placedHint("save_visualization", { saved: true, artifact });
+    expect(saved).toContain("save again with this visualization_id first");
+    expect(saved).toContain("{{artifact}}");
+  });
+
+  it("says nothing about a result without an artifact, or from another tool", async () => {
+    expect(await placedHint("show_visualization", { shown: true })).toBeUndefined();
+    expect(await placedHint("get_dataset_details", { artifact })).toBeUndefined();
   });
 });

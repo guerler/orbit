@@ -3,9 +3,9 @@ import type { AgentFlavor } from "@galaxyproject/orbit-browser/agent";
 
 import { OLIT_KINDS } from "../artifacts/kinds";
 import { OLIT_BRAND } from "../brand";
-import { catalogMissHint } from "./hints";
+import { catalogMissHint, placedHint } from "./hints";
+import { OLIT_OPERATIONS } from "./operations";
 import { seedDatasetBlock, VISUALIZATION_TERM } from "./prompt";
-import { visualizationTools } from "./visualizations";
 
 // Keyed as the core's packaged corpus is, so skills/own lands in the same repo as the core's own.
 const SKILLS = import.meta.glob("./skills/**/*", {
@@ -16,9 +16,12 @@ const SKILLS = import.meta.glob("./skills/**/*", {
 
 export const olitFlavor: AgentFlavor = {
   brand: OLIT_BRAND,
-  tools: () => visualizationTools(),
+  operations: () => OLIT_OPERATIONS,
   skills: SKILLS,
-  annotators: [(name, args, data, ctx) => catalogMissHint(ctx.galaxy, name, args, data)],
+  annotators: [
+    (name, _args, data) => placedHint(name, data),
+    (name, args, data, ctx) => catalogMissHint(ctx.galaxy, name, args, data),
+  ],
   promptSections: ({ datasetId }) => ({
     afterIdentity: [seedDatasetBlock(datasetId)],
     terminology: [VISUALIZATION_TERM],

@@ -12,7 +12,7 @@ import { MAX_AUTO_FOLLOW_UPS } from "./documents";
 import { galaxyTools } from "./galaxy-extras";
 import { Headless } from "./headless";
 import { connect, keyVariable } from "./model";
-import { processTools } from "./processes";
+import { galaxyOperations } from "./operations";
 import { pythonTool } from "./python";
 import { LOOP, MAX_TURNS } from "./runtime";
 import { defaultEndpoint, PROVIDERS, resolve } from "./providers";
@@ -198,7 +198,8 @@ async function tools(flavor: AgentFlavor, brand: Brand) {
   const shell = new Map<string, AgentTool>(
     [pythonTool(), ...(flavor.tools?.() ?? [])].map((t) => [t.name, t]),
   );
-  const extras = new Set(galaxyTools().map((t) => t.name));
+  const operations = galaxyOperations(flavor);
+  const extras = new Set([...galaxyTools().map((t) => t.name), ...operations.map((op) => op.name)]);
   const galaxy = new Set(full.galaxy);
   // Schema 1 keeps every key the agents repo reads: an operation's declared result shape, or null
   // (galaxy-ops 0.3.1 declares none).

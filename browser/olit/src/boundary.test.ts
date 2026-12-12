@@ -73,7 +73,9 @@ describe("the core's prose", () => {
   // A tool only Olit has, named by the core, is a reference every other flavor ships without
   // the tool behind it. A term that needs one goes in through promptSections instead.
   it("names none of Olit's tools", () => {
-    const tools = olitFlavor.tools!().map((t) => t.name);
+    const tools = [...(olitFlavor.tools?.() ?? []), ...(olitFlavor.operations?.() ?? [])].map(
+      (t) => t.name,
+    );
     const found: Record<string, string[]> = {};
     for (const file of coreProse(join(CORE, "src"))) {
       const text = readFileSync(file, "utf8");

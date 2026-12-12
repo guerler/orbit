@@ -1,11 +1,34 @@
 import type { Galaxy } from "@galaxyproject/orbit-browser/agent";
 
-import { NOT_OFFERED } from "./visualizations";
+import { NOT_OFFERED } from "./operations/checks";
 
 type Row = Record<string, unknown>;
 
 const isRow = (value: unknown): value is Row =>
   !!value && typeof value === "object" && !Array.isArray(value);
+
+const PLACED: Record<string, string> = {
+  show_visualization:
+    "The visualization is displayed to the user. Nothing was added to Galaxy, so " +
+    "call save_visualization if they ask to keep it. Writing it into the record " +
+    "means putting {{artifact}} where it belongs in the page content. Say what it " +
+    "shows and finish.",
+  save_visualization:
+    "Saved to the user's visualizations and displayed. It is not a history dataset. " +
+    "Writing it into the record means putting {{artifact}} where it belongs in the " +
+    "page content, which places it with these settings and tracks. To change it later, save " +
+    "again with this visualization_id first, then put the new {{artifact}} in place of its " +
+    "block; editing the block alone leaves the saved visualization as it was. Say what it " +
+    "shows and finish.",
+  vega_dataset:
+    "The chart is displayed to the user. To place it in the record, put {{artifact}} " +
+    "where it belongs in the page content you send to update_page; that token works " +
+    "only there, so leave it out of your reply. Say what the chart shows and finish.",
+};
+
+export async function placedHint(name: string, data: unknown): Promise<string | undefined> {
+  return isRow(data) && isRow(data.artifact) ? PLACED[name] : undefined;
+}
 
 /** Searches over the tool catalog, which holds no visualizations. */
 export const CATALOG_SEARCHES = new Set(["search_tools_by_name", "search_tools_by_keywords"]);

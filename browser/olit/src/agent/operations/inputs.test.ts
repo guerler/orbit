@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import inputs from "galaxy-charts/galaxy-charts.inputs.json";
 
-import { buildVisualizationTemplate, unresolved, type Types } from "./visualization-inputs";
+import { buildVisualizationTemplate, unresolved, type Types } from "./inputs";
 
 const TYPES = {
   text: { stores: { type: "string" } },
