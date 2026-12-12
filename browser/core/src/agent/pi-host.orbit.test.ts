@@ -613,9 +613,11 @@ describe("Orbit on pi-host", () => {
       // galaxy_read_output beside it; and the probe. mcp_read_output is MCP-only.
       tools: 16 - 5 + 48 + 1 + 1,
       // The real /reconcile, in the stub's place; /sync goes with the page-sync tools, and
-      // /connect and /profiles with the profiles a page-signed worker has none of.
-      commands: 21 - 3,
+      // /connect and /profiles with the profiles a page-signed worker has none of; /feedback,
+      // /observations and /observe, which send to the Orbit team's collector, are not registered.
+      commands: 21 - 3 - 3,
     });
+    expect(["feedback", "observations", "observe"].filter((c) => host.commands.has(c))).toEqual([]);
     // No MCP server is registered under bare Galaxy tools, so nothing is refused.
     expect(notes.filter((n) => n.kind !== "silent" && n.phase === "register")).toEqual([]);
     expect([...ledger.hits.keys()].filter((k) => k.startsWith("register |"))).toEqual([]);

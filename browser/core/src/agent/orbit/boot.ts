@@ -55,6 +55,8 @@ const WORKER_CONFIG = {
   experiments: { teamDispatch: false, autoResume: false },
 };
 
+const UNREGISTERED_COMMANDS = new Set(["feedback", "observations", "observe"]);
+
 export interface OrbitBootOptions {
   /** The page's capability grant; one Orbit can't map refuses the boot. */
   capabilities: readonly string[];
@@ -160,6 +162,10 @@ export function registerOrbit(
   host: PiHost,
   options: Pick<OrbitBootOptions, "shellTools" | "layers" | "flavorLayers">,
 ): void {
+  const register = host.api.registerCommand.bind(host.api);
+  host.api.registerCommand = (name, command) => {
+    if (!UNREGISTERED_COMMANDS.has(name)) register(name, command);
+  };
   loom(host.api);
   for (const tool of options.shellTools ?? []) host.api.registerTool(tool);
   registerPublishGate(host.api);
