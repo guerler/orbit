@@ -13,6 +13,7 @@ export default defineConfig(({ command, mode }) => ({
   }),
   test: {
     environment: "happy-dom",
+    environmentOptions: { happyDOM: { settings: { enableIframePageLoading: true } } },
     globals: true,
     include: ["src/**/*.test.{js,ts}"],
   },
