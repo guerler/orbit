@@ -80,7 +80,7 @@ describe("the description Olit publishes about itself", { timeout: 120_000 }, ()
 
   it("reads the identity prompt from the plugin manifest", () => {
     expect(doc.identity_prompt.fingerprint).toMatch(/^[0-9a-f]{16}$/);
-    expect(doc.identity_prompt.text).toContain("You both talk and act.");
+    expect(doc.identity_prompt.text).toContain("Act only through the tools offered");
   });
 
   it("publishes every provider's endpoint and key variable", () => {
