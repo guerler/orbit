@@ -508,7 +508,22 @@ async function boot(request: OpenRequest, started: { generation: number; attempt
   }
   runtime = opened;
   if (request.saved) {
-    return begin(await runtime.open(request.saved.document, request.saved.id), "resume", unkept);
+    const { document, id } = request.saved;
+    let problem: string | undefined;
+    const opened = await runtime.open(document, id).catch((e) => {
+      problem = String((e as Error)?.message ?? e);
+      return undefined;
+    });
+    if (opened) {
+      await runtime.hold([opened]);
+      return begin(opened, "resume", unkept);
+    }
+    // The save in Galaxy is left as it is; the history starts afresh here.
+    const placement = {
+      historyId: document.history_id ?? request.placement.historyId,
+      datasetId: request.placement.datasetId ?? document.dataset_id,
+    };
+    return begin(await runtime.create(placement), "startup", unkept, undefined, problem);
   }
   const kept = await runtime.kept(request.placement);
   if (kept) return begin(kept, "resume", unkept);
@@ -517,8 +532,8 @@ async function boot(request: OpenRequest, started: { generation: number; attempt
   let records: RecordSummary[] = [];
   let recordsProblem: string | undefined;
   try {
-    const historyId = request.placement.historyId;
-    records = historyId ? await recordsOn(runtime.galaxy, historyId, orbitBrand(brand)) : [];
+    const historyId = request.inMemory ? undefined : request.placement.historyId;
+    records = historyId ? await recordsOn(runtime.galaxy, historyId) : [];
   } catch (e) {
     recordsProblem = String((e as Error)?.message ?? e);
   }
@@ -535,6 +550,7 @@ async function begin(
   reason: SessionReason,
   unkept?: string,
   recordsProblem?: string,
+  savedProblem?: string,
 ) {
   await show(next, reason);
   post({
@@ -544,6 +560,8 @@ async function begin(
     galaxy: runtime!.galaxyStatus,
     galaxyProblem: runtime!.galaxyProblem,
     recordsProblem,
+    savedProblem,
+    savedAs: await runtime!.savedAs(next),
   });
 }
 

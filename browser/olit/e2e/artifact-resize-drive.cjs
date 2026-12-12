@@ -44,10 +44,20 @@ const shown = (size) => `${size.width}x${size.height}`;
     const live = await chart(page, frame);
     check("a chart drawn while the pane was shut renders once it opens", !(await collapsed(frame)) && drawn(live), shown(live));
 
-    // Shut, reopened from the stored conversation, then opened by hand.
+    // Shut, saved, reopened from the save, then opened by hand.
     await frame.locator("#artifact-btn").click();
     check("the button shuts the pane", await collapsed(frame));
-    await page.reload({ waitUntil: "domcontentloaded" });
+    const stored = async () => (await fetch(`${STUB}/__visualizations`)).json();
+    const known = new Set((await stored()).visualizations.map((v) => v.id));
+    await frame.locator("#save-btn:not([disabled])").click({ timeout: 30000 });
+    let made;
+    for (let i = 0; i < 40 && !made; i++) {
+        made = (await stored()).visualizations.find((v) => !known.has(v.id));
+        if (!made) await new Promise((r) => setTimeout(r, 250));
+    }
+    await page.goto(`${STUB}/plugins/visualizations/olit?visualization_id=${made?.id}&frame=1`, {
+        waitUntil: "domcontentloaded",
+    });
     await frame.locator("text=/Ready\\./").first().waitFor({ timeout: 120000 });
     await frame.locator("#artifact-content svg").first().waitFor({ state: "attached", timeout: 60000 });
     check("a reopened session draws its chart with the pane still shut", await collapsed(frame));

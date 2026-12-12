@@ -18,6 +18,8 @@ import { offeredProviders } from "./agent/providers";
 import { ChatView, type RunOutcome } from "./transcript";
 
 import { createConfirm } from "./confirm-modal";
+import { conversationMarkdown, markdownName } from "./session/markdown";
+import { droppedItems, itemReference, withReferences } from "./history-drop";
 import { DEFAULT_BRAND, type Brand } from "./agent/brand";
 import { AgentClient } from "./agent/client";
 import { briefly, connectGalaxy, type Galaxy } from "./agent/galaxy";
@@ -59,11 +61,17 @@ export interface LaunchContext {
   stop?: string;
   /** Said after the ready line. */
   greeting?: string;
+  /** Question to ask in a new conversation once the page is ready. */
+  ask?: string;
 }
 
 /** Where a conversation is saved, when the flavor saves them: absent, the page offers no Save. */
 export interface SessionStore {
-  save(document: SessionDocument, id?: string): Promise<string>;
+  /**
+   * Store name. Saves are keyed by name and id, since two stores can use the same id.
+   */
+  kind: string;
+  save(document: SessionDocument, id?: string, signal?: AbortSignal): Promise<string>;
   /** Whether the conversation as it stands is saved, for a host that asks before closing. */
   savedState(saved: boolean): void;
   /** Said once a save succeeds. */
@@ -74,6 +82,11 @@ export interface SessionStore {
   keepHint?: string;
   /** Appended when the browser keeps nothing for this history, saying where saves reopen from. */
   reopenHint?: string;
+  /**
+   * Called with the shown saved session's id at launch and after a save, and with null for a new
+   * unsaved conversation.
+   */
+  active?(id: string | null): void;
 }
 
 export interface OrbitBrowserOptions {
@@ -94,6 +107,8 @@ export interface OrbitBrowserOptions {
   sessions?: SessionStore;
   /** The same brand as the flavor's worker, whose stored state the page reads under it. */
   brand?: Brand;
+  inMemory?: boolean;
+  signal?: AbortSignal;
 }
 
 /** The mounted page, as its host sees it. */
@@ -104,7 +119,9 @@ export interface OrbitBrowserHandle {
    * selectionchange, keydown, blur) that only the renderer could detach; they stay, but act on
    * the detached panel.
    */
-  dispose(): void;
+  ask(question: string): void;
+  /** Resolves once no save is running; a host waits for it before it replaces the conversation. */
+  settled(): Promise<void>;
 }
 
 /** With no dataset to start from, the conversation is Galaxy's current history's. */
@@ -166,13 +183,26 @@ export async function mountOrbitBrowser(
   if (el.save && sessions?.label) el.save.title = sessions.label;
   const mounted = new AbortController();
   let started: AgentClient | undefined;
+  /** Questions from the host, each asked in a new conversation, in the order they came. */
+  const asks: string[] = [];
+  /** Asks the next question once the page can; set once the page is up. */
+  let askNext = () => {};
+  /** The save running, if any: nothing changes the conversation until it ends. */
+  let saving: Promise<void> | undefined;
   const handle: OrbitBrowserHandle = {
     dispose() {
       mounted.abort();
       retryNotice.stop();
       started?.close();
+      chat.dispose();
       container.replaceChildren();
+      styles.forEach((style) => style.remove());
     },
+    ask(question) {
+      asks.push(question);
+      askNext();
+    },
+    settled: async () => saving,
   };
   const artifactPane = mountArtifactPane(container, mounted.signal, brand);
   useChatMarkdown();
@@ -200,9 +230,20 @@ export async function mountOrbitBrowser(
     chat.addErrorMessage(launch.stop);
     el.input.disabled = true;
     el.send.disabled = true;
+    askNext = () =>
+      chat.addErrorMessage(`Could not ask "${asks.shift()}": this page cannot start.`);
     return handle;
   }
   let savedId = launch.saved?.id;
+  /** Key for a saved session in this browser: store name and id. */
+  const keptAs = (id: string) => `${sessions?.kind ?? ""}/${id}`;
+  /** Sets the shown saved session and reports changes to the store. */
+  function showing(id: string | undefined) {
+    const changed = id !== savedId;
+    savedId = id;
+    if (changed) sessions?.active?.(id ?? null);
+  }
+  sessions?.active?.(savedId ?? null);
 
   const usage = mountUsageBar(container);
   mountBuildStamp(container, {
@@ -294,10 +335,12 @@ export async function mountOrbitBrowser(
    * message.
    */
   function refreshControls() {
-    if (el.save) el.save.disabled = busy || !ready || view.turns === 0;
+    if (el.save) el.save.disabled = !!saving || busy || !ready || view.turns === 0;
+    el.download.disabled = busy || !ready || view.turns === 0;
     el.model.disabled = !ready;
-    el.input.disabled = !ready;
-    el.send.disabled = !ready;
+    el.input.disabled = !ready || !!saving;
+    el.send.disabled = !ready || !!saving;
+    el.reset.disabled = !!saving;
     el.reset.classList.toggle("hidden", view.turns === 0);
   }
 
@@ -350,13 +393,15 @@ export async function mountOrbitBrowser(
     pyodideURL: options.pyodideURL,
     config: workerConfig(),
     placement: { historyId: launch.historyId, datasetId: config.dataset_id },
-    ...(launch.saved ? { saved: launch.saved } : {}),
+    ...(options.inMemory ? { inMemory: true } : {}),
+    ...(launch.saved ? { saved: { ...launch.saved, id: keptAs(launch.saved.id) } } : {}),
   };
 
   const confirm = createConfirm({
     container,
     respond: (id, approved) => agent.confirm(Number(id), approved),
     note: (text) => info(text),
+    signal: mounted.signal,
   });
 
   /** Said once ready, when the user chose to continue a record whose conversation is gone. */
@@ -372,14 +417,10 @@ export async function mountOrbitBrowser(
         }
         refreshControls();
       } else if (message.type === "settled") {
-        settledOne(message.settled);
-      } else if (message.type === "held") {
-        if (message.held) {
-          info(
-            message.held === "paused"
-              ? "Galaxy results are waiting -- automatic follow-up is paused. Say continue when you're ready."
-              : "Galaxy results are waiting -- automatic follow-up paused after several automatic turns. Say continue to resume.",
-          );
+        const said = `${message.settled.watched.kind}:${message.settled.watched.id}:${message.settled.state}`;
+        if (!shown.has(said)) {
+          shown.add(said);
+          settledNotices(message.settled).forEach(say);
         }
       } else if (message.type === "confirm") {
         confirm.show(String(message.id), message);
@@ -390,44 +431,11 @@ export async function mountOrbitBrowser(
         galaxyStatus = message.galaxy;
         // Which brain answers, where a drive can read it (e2e/brain.cjs).
         document.documentElement.dataset.brain = message.brain ?? "browser";
-        refreshControls();
-        if (message.unkept) {
-          chat.addErrorMessage(
-            `This browser can't keep conversations (${message.unkept}), so this one ends when the ` +
-              "page closes." +
-              (sessions?.keepHint ? ` ${sessions.keepHint}` : ""),
-          );
-        }
-        if (message.galaxyProblem) {
-          chat.addErrorMessage(
-            `Galaxy did not answer when this session opened (${message.galaxyProblem}), so no Galaxy tool ` +
-              "can run in this session. Reload once Galaxy is back.",
-          );
-        }
-        if (message.recordsProblem) {
-          chat.addErrorMessage(
-            `Could not look for notebooks on this history (${message.recordsProblem}), so this ` +
-              "starts a new one.",
-          );
-        }
-        if (launch.savedProblem) {
-          chat.addErrorMessage(launch.savedProblem);
-        }
-        if (launch.saved) {
-          info("Opened a saved conversation.");
-        }
-        if (continuing) {
-          info(continuing);
-        }
-        info(
-          launch.saved
-            ? "Ready."
-            : view.turns
-              ? "Restored this history's conversation from this browser. Ready."
-              : "Ready. Ask me to run something.",
-        );
-        if (launch.greeting) {
-          info(launch.greeting);
+        const kind = `${sessions?.kind}/`;
+        // A save that could not be opened stays as it is: Save stores this conversation anew.
+        if (message.savedProblem) showing(undefined);
+        if (sessions && savedId === undefined && message.savedAs?.startsWith(kind)) {
+          showing(message.savedAs.slice(kind.length));
         }
       } else if (message.type === "quiet") {
         chat.hideThinking();
@@ -470,11 +478,11 @@ export async function mountOrbitBrowser(
         choices.append(fresh);
       } else if (message.type === "waiting") {
         const line = info("This session is open in another tab. ");
-        const take = document.createElement("button");
-        take.className = "plan-btn";
-        take.textContent = "Use it here";
-        take.addEventListener("click", () => {
-          take.disabled = true;
+        const button = document.createElement("button");
+        button.className = "plan-btn";
+        button.textContent = "Use it here";
+        button.addEventListener("click", () => {
+          button.disabled = true;
           agent.open({ ...opening, steal: true });
         });
         line.append(take);
@@ -520,29 +528,79 @@ export async function mountOrbitBrowser(
   // Saving is deliberate, as for any other Galaxy visualization: a revision then marks a
   // save the user asked for rather than a conversation turn.
   const save = el.save;
-  save?.addEventListener("click", async () => {
-    save.disabled = true;
-    save.textContent = "Saving...";
+  save?.addEventListener("click", () => {
+    saving = saveConversation(save).finally(() => {
+      saving = undefined;
+      refreshControls();
+      askNext();
+    });
+    refreshControls();
+  });
+
+  /** Exports, saves to Galaxy, and notes the save here; failures are said, not thrown. */
+  async function saveConversation(button: HTMLButtonElement) {
+    button.textContent = "Saving...";
+    let exported: SessionDocument | undefined;
+    let id: string | undefined;
     try {
-      const document = await agent.export("");
-      savedId = await sessions!.save(document, savedId);
-      await agent.saved(savedId, document);
-      save.textContent = "Saved";
-      sessions!.savedState(true);
-      info(sessions!.savedNote);
+      exported = await agent.export("");
+      id = await sessions!.save(exported, savedId, mounted.signal);
     } catch (e) {
       // The conversation itself is untouched; only the save failed.
       console.error(`[${brand.id}] could not save the session`, e);
-      save.textContent = "Save";
-      chat.addErrorMessage(`Could not save this conversation: ${briefly(String(e))}`);
-    } finally {
-      refreshControls();
+      if (!mounted.signal.aborted) {
+        button.textContent = "Save";
+        const reason = briefly(String(e));
+        chat.addErrorMessage(`Could not save this conversation: ${reason}`);
+        if (exported) offerDownload(exported, reason);
+      }
     }
+    if (id !== undefined && !mounted.signal.aborted) {
+      // Galaxy has it; this browser's note only lets a reload reopen it as that save.
+      await agent
+        .saved(keptAs(id), exported!)
+        .catch((e) => console.warn(`[${brand.id}] could not note the save here`, e));
+      showing(id);
+      button.textContent = "Saved";
+      sessions!.savedState(true);
+      info(sessions!.savedNote);
+    }
+  }
+
+  /** Offers a conversation that could not be saved as a Markdown file. */
+  async function offerDownload(exported: SessionDocument, reason: string) {
+    const wanted = await confirm.ask({
+      title: "Download conversation",
+      message: `Download its questions, answers and artifacts as a Markdown file? It could not be saved: ${reason}`,
+      accept: "Download",
+      deny: "Cancel",
+    });
+    if (wanted) download(exported);
+  }
+
+  /** Hands the conversation to the browser as a Markdown file. */
+  function download(exported: SessionDocument) {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(
+      new Blob([conversationMarkdown(exported, brand)], { type: "text/markdown" }),
+    );
+    link.download = markdownName(exported);
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+  }
+
+  el.download.addEventListener("click", () => {
+    agent
+      .export("")
+      .then(download)
+      .catch((e) =>
+        chat.addErrorMessage(`Could not download this conversation: ${briefly(String(e))}`),
+      );
   });
 
   function submit() {
     const text = el.input.value.trim();
-    if (!text || busy) {
+    if (!text || busy || saving) {
       return;
     }
     if (!ready) {
@@ -553,6 +611,8 @@ export async function mountOrbitBrowser(
     el.input.style.height = "auto";
     // Busy from the click: the run starts once the worker has stored the message.
     setBusy(true);
+    // Mark the conversation unsaved as soon as a question is sent.
+    sessions?.savedState(false);
     chat.showThinking();
     agent.submit(text);
   }
@@ -567,18 +627,24 @@ export async function mountOrbitBrowser(
   el.abort.addEventListener("click", stop);
   // loom: "reset session -- fresh start, no --continue".
   el.reset.addEventListener("click", () => {
-    if (busy || !ready) {
-      return;
+    if (!busy && ready && !saving) {
+      startNew();
     }
-    // A new conversation; the old one stays, saved or not, and its record on Galaxy too.
-    savedId = undefined;
+  });
+
+  /**
+   * Starts a new conversation. The previous one is kept, saved or not; `holding` says its running
+   * turn stops.
+   */
+  function startNew(holding = false) {
+    showing(undefined);
     sessions?.savedState(true);
     el.artifactContent.innerHTML = "";
     afterReset =
-      "Started a new conversation. The previous one can't be reopened here unless you saved it; " +
-      "its notebook is unchanged.";
+      "Started a new conversation." +
+      (holding ? " Its running turn stopped; Galaxy jobs it started are still watched." : "");
     agent.reset();
-  });
+  }
   el.input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();

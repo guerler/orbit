@@ -1,12 +1,7 @@
-// The invariant the ownership rule exists for: an artifact made before a config change is
-// still there after it. Switching provider or model applies the new choice by reloading
-// (credentials-modal.ts), so the agent and the shell's memory are both replaced and only
-// what was persisted comes back. The reload is driven directly here rather than through the
-// picker: this tier boots the agent only against the dev server, where a configured provider
-// suppresses the picker. provider-switch-drive covers the picker half against the built app.
+// The invariant the ownership rule exists for: an artifact made in a conversation is still there
+// when the conversation is reopened. Galaxy keeps the conversation, so reopening its save replaces
+// the agent and the shell's memory, and only what was saved comes back.
 const { chromium } = require("playwright");
-// A history is what the session is keyed on, as Galaxy supplies in production: without one
-// nothing is persisted, and nothing can survive the reload this driver is about.
 const APP = (process.env.APP_URL || "http://localhost:5173/") + "?dataset_id=d1";
 const STUB = "http://127.0.0.1:8099";
 
@@ -17,12 +12,26 @@ function check(name, ok, detail) {
 }
 
 const paneFrames = (p) => p.evaluate(() => document.querySelectorAll("#artifact-content iframe").length);
-/** The page says so when it is not keeping the conversation, and nothing could survive a reload. */
-const durable = (p) => p.evaluate(() => !/can't keep conversations/i.test(document.body.innerText));
+async function reopenSaved(page) {
+    const stored = async () => (await fetch(`${STUB}/__visualizations`)).json();
+    const known = new Set((await stored()).visualizations.map((v) => v.id));
+    await page.click("#save-btn:not([disabled])", { timeout: 30000 });
+    let made;
+    for (let i = 0; i < 40 && !made; i++) {
+        made = (await stored()).visualizations.find((v) => !known.has(v.id));
+        if (!made) await new Promise((r) => setTimeout(r, 250));
+    }
+    await page.goto(`${process.env.APP_URL || "http://localhost:5173/"}?visualization_id=${made?.id}`, {
+        waitUntil: "domcontentloaded",
+    });
+    return made;
+}
 
 (async () => {
     const browser = await chromium.launch();
-    const page = await browser.newPage({ viewport: { width: 1100, height: 900 } });
+    const context = await browser.newContext({ viewport: { width: 1100, height: 900 } });
+    await context.addCookies([{ name: "galaxysession", value: "e2e", url: process.env.APP_URL || "http://localhost:5173/" }]);
+    const page = await context.newPage();
     const logs = [];
     page.on("console", (m) => logs.push(`[${m.type()}] ${m.text()}`));
     page.on("pageerror", (e) => logs.push(`[pageerror] ${e.message}`));
@@ -52,19 +61,15 @@ const durable = (p) => p.evaluate(() => !/can't keep conversations/i.test(docume
         process.exit(1);
     }
 
-    check("the conversation is kept in the browser's files, not merely in memory", await durable(page));
-
-    // What a config change does: the page reloads, so the agent and every in-memory array
-    // in the shell are replaced. Anything that survives survived because it was persisted.
-    await page.goto(APP, { waitUntil: "domcontentloaded" });
+    check("the conversation is saved", !!(await reopenSaved(page)));
     const rebooted = await page.waitForFunction(
         () => /Ready\./.test(document.body.innerText), null, { timeout: 120000 })
         .then(() => true).catch(() => false);
-    check("the agent comes back after the reload", rebooted);
+    check("the agent comes back on the save", rebooted);
     const survived = await page.waitForFunction(
         () => document.querySelectorAll("#artifact-content iframe").length > 0,
         null, { timeout: 30000 }).then(() => true).catch(() => false);
-    check("the artifact is still shown after the switch", survived, `${await paneFrames(page)} frame(s)`);
+    check("the artifact is still shown after reopening", survived, `${await paneFrames(page)} frame(s)`);
 
     check("the pane offers its button again, so the artifact is reachable",
         !(await page.evaluate(() => document.querySelector("#artifact-btn").classList.contains("hidden"))));

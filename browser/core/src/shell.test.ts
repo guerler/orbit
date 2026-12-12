@@ -75,15 +75,406 @@ describe("a flavor with no session store", () => {
       ...base,
       createWorker: vi.fn(),
       launch: async () => ({ stop: "stopped" }),
-      sessions: { save: async () => "id", savedState: () => {}, savedNote: "Saved." },
+      sessions: { kind: "test", save: async () => "id", savedState: () => {}, savedNote: "Saved." },
     });
     expect(container.querySelector("#save-btn")).not.toBeNull();
   });
 });
 
+describe("the files the worker keeps sessions in", () => {
+  async function requestOf(inMemory?: boolean) {
+    const worker = fakeWorker();
+    await mountOrbitBrowser(container, {
+      ...base,
+      createWorker: () => worker as unknown as Worker,
+      launch: async () => ({ historyId: "h1" }),
+      ...(inMemory ? { inMemory } : {}),
+    });
+    return worker.sent[0]?.request;
+  }
+
+  it("opens the worker in memory when the flavor asks, and on files otherwise", async () => {
+    expect(await requestOf(true)).toMatchObject({ inMemory: true });
+    container.replaceChildren();
+    expect(await requestOf()).not.toHaveProperty("inMemory");
+  });
+});
+
+describe("saved sessions in this browser", () => {
+  const document = { olit_session: 1, session: {}, entries: [] } as any;
+  /** Returns what the worker opens when launching save `id` from store `kind`. */
+  async function opened(kind: string, id: string) {
+    const worker = fakeWorker();
+    await mountOrbitBrowser(container, {
+      ...base,
+      createWorker: () => worker as unknown as Worker,
+      launch: async () => ({ saved: { id, document } }),
+      sessions: { kind, save: async () => id, savedState: () => {}, savedNote: "Saved." },
+    });
+    return worker.sent[0]?.request?.saved;
+  }
+
+  // A chat and a visualization can have the same id.
+  it("keys saves by store and id", async () => {
+    expect(await opened("chat", "f2db41e1fa331b3e")).toEqual({
+      id: "chat/f2db41e1fa331b3e",
+      document,
+    });
+    container.replaceChildren();
+    expect(await opened("visualization", "f2db41e1fa331b3e")).toEqual({
+      id: "visualization/f2db41e1fa331b3e",
+      document,
+    });
+  });
+
+  it("keys a new save by store and id", async () => {
+    const worker = fakeWorker();
+    await mountOrbitBrowser(container, {
+      ...base,
+      createWorker: () => worker as unknown as Worker,
+      launch: async () => ({ historyId: "h1" }),
+      sessions: { kind: "chat", save: async () => "c1", savedState: () => {}, savedNote: "Saved." },
+    });
+    worker.say({ type: "ready", galaxy: { connected: true } } as unknown as WorkerMessage);
+    // Add a turn so there is something to save.
+    worker.say({
+      type: "events",
+      events: [
+        {
+          type: "snapshot",
+          entries: [{ kind: "pi.user", model: [{ role: "user", content: "hello" }] }],
+          usage: { models: {} },
+        },
+      ],
+    } as unknown as WorkerMessage);
+    container.querySelector<HTMLButtonElement>("#save-btn")!.click();
+    const exported = await vi.waitFor(() => {
+      const found = worker.sent.find((m) => m.type === "export");
+      if (!found) throw new Error("not exported yet");
+      return found;
+    });
+    worker.say({ type: "reply", id: exported.id, value: document });
+    const saved = await vi.waitFor(() => {
+      const found = worker.sent.find((m) => m.type === "saved");
+      if (!found) throw new Error("not saved yet");
+      return found;
+    });
+    expect(saved.savedId).toBe("chat/c1");
+  });
+
+  it("offers the conversation as a download when it cannot be saved", async () => {
+    const worker = fakeWorker();
+    await mountOrbitBrowser(container, {
+      ...base,
+      createWorker: () => worker as unknown as Worker,
+      launch: async () => ({ historyId: "h1" }),
+      sessions: {
+        kind: "chat",
+        save: async () => {
+          throw new Error("HTTP 400: This conversation is too large to save");
+        },
+        savedState: () => {},
+        savedNote: "Saved.",
+      },
+    });
+    worker.say({ type: "ready", galaxy: { connected: true } } as unknown as WorkerMessage);
+    worker.say({
+      type: "events",
+      events: [
+        {
+          type: "snapshot",
+          entries: [{ kind: "pi.user", model: [{ role: "user", content: "hello" }] }],
+          usage: { models: {} },
+        },
+      ],
+    } as unknown as WorkerMessage);
+    const made = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:conversation");
+    const clicked = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const accept = container.querySelector<HTMLButtonElement>("#ext-accept")!;
+    container.querySelector<HTMLButtonElement>("#save-btn")!.click();
+    const exported = await vi.waitFor(() => {
+      const found = worker.sent.find((m) => m.type === "export");
+      if (!found) throw new Error("not exported yet");
+      return found;
+    });
+    const session = { id: "0123abcd", title: "", createdAt: "2026-11-27T20:00:00Z" };
+    worker.say({ type: "reply", id: exported.id, value: { ...document, session } });
+    await vi.waitFor(() => expect(accept.textContent).toBe("Download"));
+    expect(container.querySelector("#ext-message")!.textContent).toContain("too large to save");
+    accept.click();
+    await vi.waitFor(() => expect(made).toHaveBeenCalledWith(expect.any(Blob)));
+    expect(clicked).toHaveBeenCalledTimes(1);
+    made.mockRestore();
+    clicked.mockRestore();
+  });
+
+  it("downloads the conversation as Markdown once it has a question", async () => {
+    const worker = fakeWorker();
+    await mountOrbitBrowser(container, {
+      ...base,
+      createWorker: () => worker as unknown as Worker,
+      launch: async () => ({ historyId: "h1" }),
+    });
+    const button = container.querySelector<HTMLButtonElement>("#download-btn")!;
+    worker.say({ type: "ready", galaxy: { connected: true } } as unknown as WorkerMessage);
+    expect(button.disabled).toBe(true);
+    worker.say({
+      type: "events",
+      events: [
+        {
+          type: "snapshot",
+          entries: [{ kind: "pi.user", model: [{ role: "user", content: "hello" }] }],
+          usage: { models: {} },
+        },
+      ],
+    } as unknown as WorkerMessage);
+    await vi.waitFor(() => expect(button.disabled).toBe(false));
+    const made = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:conversation");
+    const clicked = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    button.click();
+    const exported = await vi.waitFor(() => {
+      const found = worker.sent.find((m) => m.type === "export");
+      if (!found) throw new Error("not exported yet");
+      return found;
+    });
+    const session = { id: "0123abcd", title: "", createdAt: "2026-11-27T20:00:00Z" };
+    worker.say({ type: "reply", id: exported.id, value: { ...document, session } });
+    await vi.waitFor(() => expect(made).toHaveBeenCalledWith(expect.any(Blob)));
+    const markdown = await (made.mock.calls[0][0] as Blob).text();
+    expect(markdown).toContain("# Conversation");
+    expect(clicked).toHaveBeenCalledTimes(1);
+    made.mockRestore();
+    clicked.mockRestore();
+  });
+});
+
+describe("a save that Galaxy answers late", () => {
+  const exportedDocument = { olit_session: 1, session: { id: "a", title: "" }, entries: [] };
+  const snapshot = (text: string) =>
+    ({
+      type: "events",
+      events: [
+        {
+          type: "snapshot",
+          entries: [{ kind: "pi.user", model: [{ role: "user", content: text }] }],
+          usage: { models: {} },
+        },
+      ],
+    }) as unknown as WorkerMessage;
+  const sent = (worker: ReturnType<typeof fakeWorker>, type: string, count = 1) =>
+    vi.waitFor(() => {
+      const found = worker.sent.filter((m) => m.type === type);
+      if (found.length < count) throw new Error(`no ${type} yet`);
+      return found[count - 1];
+    });
+
+  /** Mounts with a store whose first save waits for `finish`; later saves answer at once. */
+  async function slowSave(extra: { ready?: object } = {}) {
+    const worker = fakeWorker();
+    const calls = {
+      saves: [] as (string | undefined)[],
+      states: [] as boolean[],
+      active: [] as (string | null)[],
+    };
+    let finish: ((id: string) => void) | undefined;
+    const handle = await mountOrbitBrowser(container, {
+      ...base,
+      createWorker: () => worker as unknown as Worker,
+      launch: async () => ({ historyId: "h1" }),
+      sessions: {
+        kind: "chat",
+        savedNote: "Saved.",
+        save: (_document, id) => {
+          calls.saves.push(id);
+          return calls.saves.length === 1
+            ? new Promise((resolve) => (finish = resolve))
+            : Promise.resolve(id ?? "c2");
+        },
+        savedState: (saved) => calls.states.push(saved),
+        active: (id) => calls.active.push(id),
+      },
+    });
+    worker.say({
+      type: "ready",
+      galaxy: { connected: true },
+      ...extra.ready,
+    } as unknown as WorkerMessage);
+    worker.say(snapshot("first question"));
+    const save = container.querySelector<HTMLButtonElement>("#save-btn")!;
+    save.click();
+    const exported = await sent(worker, "export");
+    worker.say({ type: "reply", id: exported.id, value: exportedDocument });
+    await vi.waitFor(() => expect(finish).toBeDefined());
+    return { worker, handle, calls, save, finish: (id: string) => finish!(id) };
+  }
+
+  it("keeps Save off until it ends, whatever the worker says meanwhile", async () => {
+    const { worker, save, finish } = await slowSave();
+    worker.say(snapshot("first question"));
+    expect(save.disabled).toBe(true);
+    finish("c1");
+    const noted = await sent(worker, "saved");
+    expect(save.disabled).toBe(true);
+    worker.say({ type: "reply", id: noted.id, value: undefined } as unknown as WorkerMessage);
+    await vi.waitFor(() => expect(save.disabled).toBe(false));
+  });
+
+  it("holds New, Send and the host's questions until it ends", async () => {
+    const { worker, handle, save, finish } = await slowSave();
+    const reset = container.querySelector<HTMLButtonElement>("#reset-btn")!;
+    const input = container.querySelector<HTMLTextAreaElement>("#input")!;
+    expect([reset.disabled, input.disabled]).toEqual([true, true]);
+    reset.click();
+    handle.ask("asked meanwhile");
+    let settled = false;
+    void handle.settled().then(() => (settled = true));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(worker.sent.some((m) => m.type === "reset" || m.type === "submit")).toBe(false);
+    expect(settled).toBe(false);
+    finish("c1");
+    const noted = await sent(worker, "saved");
+    worker.say({ type: "reply", id: noted.id, value: undefined } as unknown as WorkerMessage);
+    await vi.waitFor(() => expect(settled).toBe(true));
+    expect(save.textContent).toBe("Saved");
+    // The question waited for the save, then started a new conversation for itself.
+    await vi.waitFor(() => expect(worker.sent.some((m) => m.type === "reset")).toBe(true));
+  });
+
+  it("tells the host nothing once the page is disposed", async () => {
+    const { worker, handle, calls, finish } = await slowSave();
+    const before = calls.active.length;
+    handle.dispose();
+    finish("c1");
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(calls.active.length).toBe(before);
+    expect(worker.sent.some((m) => m.type === "saved")).toBe(false);
+  });
+
+  it("is reported saved though this browser could not note it", async () => {
+    const { worker, calls, save, finish } = await slowSave();
+    finish("c1");
+    const noted = await sent(worker, "saved");
+    worker.say({
+      type: "reply",
+      id: noted.id,
+      error: "storage is gone",
+    } as unknown as WorkerMessage);
+    await vi.waitFor(() => expect(save.textContent).toBe("Saved"));
+    expect(calls.states.at(-1)).toBe(true);
+    expect(container.textContent).not.toContain("Could not save");
+  });
+
+  it("saves as a new one when the saved conversation could not be opened", async () => {
+    const worker = fakeWorker();
+    const saves: (string | undefined)[] = [];
+    await mountOrbitBrowser(container, {
+      ...base,
+      createWorker: () => worker as unknown as Worker,
+      launch: async () => ({ saved: { id: "c1", document: exportedDocument as any } }),
+      sessions: {
+        kind: "chat",
+        save: async (_document, id) => (saves.push(id), "c2"),
+        savedState: () => {},
+        savedNote: "Saved.",
+      },
+    });
+    worker.say({
+      type: "ready",
+      galaxy: { connected: true },
+      savedProblem: "broken",
+    } as unknown as WorkerMessage);
+    expect(container.textContent).toContain("Save stores it as a new one.");
+    worker.say(snapshot("first question"));
+    container.querySelector<HTMLButtonElement>("#save-btn")!.click();
+    const exported = await sent(worker, "export");
+    worker.say({ type: "reply", id: exported.id, value: exportedDocument });
+    await vi.waitFor(() => expect(saves).toEqual([undefined]));
+  });
+
+  it("ends when the worker dies before it answers", async () => {
+    const worker = fakeWorker();
+    await mountOrbitBrowser(container, {
+      ...base,
+      createWorker: () => worker as unknown as Worker,
+      launch: async () => ({ historyId: "h1" }),
+      sessions: { kind: "chat", save: async () => "c1", savedState: () => {}, savedNote: "Saved." },
+    });
+    worker.say({ type: "ready", galaxy: { connected: true } } as unknown as WorkerMessage);
+    worker.say(snapshot("first question"));
+    container.querySelector<HTMLButtonElement>("#save-btn")!.click();
+    await sent(worker, "export");
+    worker.onerror?.({ message: "worker died", preventDefault: () => {} } as ErrorEvent);
+    await vi.waitFor(() =>
+      expect(container.textContent).toContain("Could not save this conversation"),
+    );
+    expect(container.querySelector("#save-btn")!.textContent).toBe("Save");
+  });
+
+  it("is where a conversation this browser kept was saved", async () => {
+    const { calls } = await slowSave({ ready: { savedAs: "chat/c7" } });
+    expect(calls.active).toContain("c7");
+    expect(calls.saves).toEqual(["c7"]);
+  });
+});
+
+describe("history items dropped on the shell", () => {
+  const mountDrop = async () => {
+    await mountOrbitBrowser(container, {
+      ...base,
+      createWorker: () => fakeWorker() as unknown as Worker,
+      launch: async () => ({ historyId: "h1" }),
+    });
+    const input = container.querySelector<HTMLTextAreaElement>("#input")!;
+    const dispatch = (target: Element, type: string, text = "") => {
+      const event = new Event(type, { bubbles: true, cancelable: true });
+      Object.defineProperty(event, "dataTransfer", {
+        value: { getData: () => text, types: ["text/plain"] },
+      });
+      target.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    return { input, dispatch };
+  };
+
+  it("go into the question with their ids, and other drops are left to the browser", async () => {
+    const { input, dispatch } = await mountDrop();
+    const drop = (text: string) => dispatch(input, "drop", text);
+    input.value = "Count the reads in";
+    input.setSelectionRange(input.value.length, input.value.length);
+    const item = {
+      id: "f2db41e1fa331b3e",
+      hid: 12,
+      name: "reads.fastq",
+      history_content_type: "dataset",
+    };
+    expect(drop(JSON.stringify([item]))).toBe(true);
+    expect(input.value).toBe('Count the reads in [dataset #12 "reads.fastq", id f2db41e1fa331b3e]');
+    expect(drop("plain text")).toBe(false);
+    const subcollection = { id: "e1", object: { id: "c1", model_class: "DatasetCollection" } };
+    expect(drop(JSON.stringify([subcollection]))).toBe(true);
+    expect(input.value).toBe('Count the reads in [dataset #12 "reads.fastq", id f2db41e1fa331b3e]');
+  });
+
+  it("are accepted anywhere on the shell and go at the end of the question", async () => {
+    const { input, dispatch } = await mountDrop();
+    const messages = container.querySelector("#messages")!;
+    input.value = "Count the reads in";
+    input.setSelectionRange(0, 0);
+    expect(dispatch(messages, "dragover")).toBe(true);
+    expect(input.classList.contains("file-drop-target")).toBe(true);
+    dispatch(messages, "dragleave");
+    expect(input.classList.contains("file-drop-target")).toBe(false);
+    dispatch(messages, "dragover");
+    const item = { id: "f2db41e1fa331b3e", hid: 12, history_content_type: "dataset" };
+    expect(dispatch(messages, "drop", JSON.stringify([item]))).toBe(true);
+    expect(input.value).toBe("Count the reads in [dataset #12, id f2db41e1fa331b3e]");
+    expect(input.classList.contains("file-drop-target")).toBe(false);
+  });
+});
+
 describe("dispose", () => {
   // Orbit's ChatPanel adds document listeners of its own that only the renderer could detach.
-  it("ends the worker and detaches the pane's document listeners", async () => {
+  it("stops the worker and removes the pane and chat listeners", async () => {
     const worker = fakeWorker();
     const listening = vi.spyOn(document, "addEventListener");
     const handle = await mountOrbitBrowser(container, {
@@ -96,13 +487,15 @@ describe("dispose", () => {
       .filter(([type]) => type === "mousemove" || type === "mouseup")
       .map(([, , options]) => (options as AddEventListenerOptions | undefined)?.signal)
       .filter(Boolean);
-    expect(signals).toHaveLength(2);
+    expect(signals).toHaveLength(3);
+    const buttons = document.querySelectorAll(".chat-copy-btn").length;
     handle.dispose();
     for (const signal of signals) {
       expect(signal?.aborted).toBe(true);
     }
     expect(worker.terminate).toHaveBeenCalledTimes(1);
     expect(container.childElementCount).toBe(0);
+    expect(document.querySelectorAll(".chat-copy-btn")).toHaveLength(buttons - 1);
     listening.mockRestore();
   });
 
@@ -150,5 +543,94 @@ describe("currentHistoryLaunch", () => {
       }),
     );
     expect(launch.stop).toContain("502 Bad Gateway");
+  });
+});
+
+describe("a question from the host", () => {
+  const snapshot = (entries: unknown[]) =>
+    ({
+      type: "events",
+      events: [
+        {
+          type: "snapshot",
+          entries,
+          tools: [],
+          compactions: [],
+          inbox: [],
+          agent: {},
+          usage: { models: {}, tools: {} },
+        },
+      ],
+    }) as unknown as WorkerMessage;
+  const user = {
+    id: 1,
+    conversationId: 1,
+    kind: "pi.user",
+    model: [{ role: "user", content: "hi" }],
+  };
+  const submitted = (worker: ReturnType<typeof fakeWorker>) =>
+    worker.sent.filter((m) => m.type === "submit").map((m) => m.text);
+
+  async function mountAsking(worker: ReturnType<typeof fakeWorker>) {
+    await mountOrbitBrowser(container, {
+      ...base,
+      createWorker: () => worker as unknown as Worker,
+      launch: async () => ({ historyId: "h1", ask: "How many datasets?" }),
+    });
+  }
+
+  it("is asked once the conversation is ready", async () => {
+    const worker = fakeWorker();
+    await mountAsking(worker);
+    worker.say(snapshot([]));
+    worker.say({ type: "ready" } as WorkerMessage);
+    expect(submitted(worker)).toEqual(["How many datasets?"]);
+  });
+
+  it("starts a new conversation if the current one has turns", async () => {
+    const worker = fakeWorker();
+    await mountAsking(worker);
+    worker.say(snapshot([user]));
+    worker.say({ type: "ready" } as WorkerMessage);
+    expect(submitted(worker)).toEqual([]);
+    expect(worker.sent.some((m) => m.type === "reset")).toBe(true);
+    worker.say(snapshot([]));
+    expect(submitted(worker)).toEqual(["How many datasets?"]);
+  });
+
+  it("asks later questions in order, each in a new conversation of the same worker", async () => {
+    const worker = fakeWorker();
+    const createWorker = vi.fn(() => worker as unknown as Worker);
+    const handle = await mountOrbitBrowser(container, {
+      ...base,
+      createWorker,
+      launch: async () => ({ historyId: "h1" }),
+    });
+    handle.ask("First?");
+    handle.ask("Second?");
+    expect(submitted(worker)).toEqual([]);
+    worker.say(snapshot([]));
+    worker.say({ type: "ready" } as WorkerMessage);
+    expect(submitted(worker)).toEqual(["First?"]);
+    // The first is still running: it is held, and the second asked in a new conversation.
+    expect(worker.sent.filter((m) => m.type === "reset")).toHaveLength(1);
+    worker.say(snapshot([]));
+    expect(submitted(worker)).toEqual(["First?", "Second?"]);
+    expect(container.textContent).toContain(
+      "Its running turn stopped; Galaxy jobs it started are still watched.",
+    );
+    expect(createWorker).toHaveBeenCalledTimes(1);
+  });
+
+  it("says a question cannot be asked on a page that cannot start", async () => {
+    const handle = await mountOrbitBrowser(container, {
+      ...base,
+      createWorker: vi.fn(),
+      launch: async () => ({ stop: "stopped" }),
+    });
+    handle.ask("Anyone there?");
+    expect(container.textContent).toContain(
+      'Could not ask "Anyone there?": this page cannot start.',
+    );
   });
 });

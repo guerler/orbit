@@ -1,4 +1,5 @@
-// A reload must not lose the conversation: Olit keeps it in the browser's files (OPFS).
+// Galaxy keeps Olit's conversations: a reload starts a new one, and nothing comes back from the
+// browser.
 const { chromium } = require("playwright");
 const OUT = process.env.OUT || "/tmp";
 const APP = process.env.APP_URL || "http://localhost:5173/";
@@ -15,7 +16,7 @@ function check(name, ok, detail) {
 
 (async () => {
     const browser = await chromium.launch();
-    // One context for both visits, so the browser's files survive the reload as for a user.
+    // One context for both visits, as for a user who reloads.
     const context = await browser.newContext({ viewport: { width: 1100, height: 700 } });
     const page = await context.newPage();
 
@@ -50,20 +51,23 @@ function check(name, ok, detail) {
 
     // The reload is the whole point: a new document, a new worker, a new agent session.
     await page.reload({ waitUntil: "domcontentloaded" });
-    check("resumed after reload", await booted());
+    check("booted after reload", await booted());
 
     const after = await page.evaluate(() => document.body.innerText);
-    check("the conversation came back", after.includes(ASK), "user message replayed");
-    check("the resume is announced", /Restored this history/i.test(after));
+    check("a reload starts a new conversation", !after.includes(ASK), "nothing restored");
+    check("nothing is announced as restored", !/Restored this history/i.test(after));
     check("no traceback", !/Traceback|PythonError/.test(after));
-    await page.screenshot({ path: `${OUT}/session-resumed.png` });
+    await page.screenshot({ path: `${OUT}/session-reloaded.png` });
 
     // Reset clears both the panel and the store, so the next load starts clean.
+    await page.fill("#input", ASK);
+    await page.click("#send-btn");
+    check("a turn in the new conversation completed", await idle());
     await page.click("#reset-btn");
     await page.waitForTimeout(500);
     const reset = await page.evaluate(() => document.body.innerText);
     check("reset clears the panel", !reset.includes(ASK));
-    check("reset says the notebook is unchanged", /its notebook is unchanged/i.test(reset));
+    check("reset says a new conversation started", /Started a new conversation\./.test(reset));
 
     await page.reload({ waitUntil: "domcontentloaded" });
     check("booted after reset", await booted());

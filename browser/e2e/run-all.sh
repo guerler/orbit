@@ -61,7 +61,7 @@ GALAXY_ROOT=http://127.0.0.1:8099 LLM_PROVIDER=ollama LLM_ROOT=http://127.0.0.1:
 await http://localhost:5173/ 40 /tmp/olit-e2e-dev.log "$!"
 
 ran=""
-for d in confirm session reload tabs unsaved-changes approval-gate ratelimit visualization-artifact artifact-survives-switch artifact-restore-newest run-python; do
+for d in confirm session unsaved-visualization approval-gate ratelimit visualization-artifact artifact-survives-switch artifact-restore-newest run-python; do
     ran="$ran $d"
     curl -sf -o /dev/null http://127.0.0.1:8099/__reset
     if LLM_CONTEXT_WINDOW=64000 node "olit/e2e/$d-drive.cjs" > "/tmp/olit-e2e-$d.log" 2>&1; then
@@ -85,6 +85,15 @@ if node e2e/bare-drive.cjs > /tmp/olit-e2e-bare.log 2>&1; then
 else
     failed bare /tmp/olit-e2e-bare.log
 fi
+for d in reload tabs recovery; do
+    ran="$ran $d"
+    curl -sf -o /dev/null http://127.0.0.1:8099/__reset
+    if APP_URL=http://localhost:5174/ node "e2e/$d-drive.cjs" > "/tmp/olit-e2e-$d.log" 2>&1; then
+        graded "$d" "/tmp/olit-e2e-$d.log"
+    else
+        failed "$d" "/tmp/olit-e2e-$d.log"
+    fi
+done
 
 # The built bundle, served the way Galaxy serves it: the stub renders the host page and
 # the plugin static path, so these drivers get the credentials modal and the agent both.
@@ -112,6 +121,25 @@ for browser in firefox webkit; do
         graded "python-isolation ($browser)" "/tmp/olit-e2e-python-isolation-$browser.log"
     else
         failed "python-isolation ($browser)" "/tmp/olit-e2e-python-isolation-$browser.log"
+    fi
+done
+
+# Run the chat drive in Firefox and WebKit too; WebKit reports the wrong sender for some messages.
+for browser in firefox webkit; do
+    curl -sf -o /dev/null http://127.0.0.1:8099/__reset
+    if BROWSER=$browser node olit/e2e/chat-lifecycle-drive.cjs > "/tmp/olit-e2e-chat-lifecycle-$browser.log" 2>&1; then
+        echo "PASS  chat-lifecycle ($browser)"
+    else
+        failed "chat-lifecycle ($browser)" "/tmp/olit-e2e-chat-lifecycle-$browser.log"
+    fi
+done
+
+for browser in firefox webkit; do
+    curl -sf -o /dev/null http://127.0.0.1:8099/__reset
+    if BROWSER=$browser node olit/e2e/element-drive.cjs > "/tmp/olit-e2e-element-$browser.log" 2>&1; then
+        echo "PASS  element ($browser)"
+    else
+        failed "element ($browser)" "/tmp/olit-e2e-element-$browser.log"
     fi
 done
 
