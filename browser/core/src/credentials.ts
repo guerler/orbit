@@ -11,8 +11,9 @@ export interface Credentials {
   baseUrl?: string;
 }
 
-// sessionStorage, so the key survives a reload but dies with the tab. It is
-// never written to the plugin specs, which Galaxy persists server-side.
+// sessionStorage, so the key survives a reload but dies with the tab, and any script of
+// Galaxy's origin in that tab can read it. It is never written to the plugin specs, which
+// Galaxy persists server-side.
 const storeKey = (brand: Brand) => `${brand.id}.credentials`;
 
 export function loadCredentials(brand: Brand = DEFAULT_BRAND): Credentials | null {

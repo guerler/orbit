@@ -28,8 +28,9 @@ its chat proxy); a current Chrome or Firefox (Safari is untested).
    Assistant**. Olit works in that dataset's history.
 4. Pick a provider and paste its key: Gemini, DeepSeek, OpenRouter, OpenAI, Anthropic, Groq,
    Mistral, xAI, Jetstream2, a local OpenAI-compatible server, or Galaxy's chat proxy. The key is
-   kept for this tab only, and Olit sends it only to the provider. Like anything a Galaxy page
-   keeps, other code running on Galaxy's pages in that tab can read it.
+   kept in the tab's session storage for Galaxy's origin until the tab closes (a duplicated tab
+   copies it), and Olit sends it only to the provider. Any script running on a Galaxy page in that
+   tab, including other visualizations and Galaxy's own client, can read it.
 
 Galaxy keeps Olit's conversations: **Save** stores one in Galaxy, as a chat in Galaxy AI or as a
 visualization, and reopening it there continues it. A conversation that is not saved lasts as
