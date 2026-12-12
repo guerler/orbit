@@ -32,6 +32,7 @@ import { conversationMarkdown, markdownName } from "./session/markdown";
 import { droppedItems, itemReference, withReferences } from "./history-drop";
 import { DEFAULT_BRAND, type Brand } from "./agent/brand";
 import { AgentClient } from "./agent/client";
+import type { Capability } from "./agent/tool";
 import { briefly, connectGalaxy, type Galaxy } from "./agent/galaxy";
 import type { GalaxyStatus } from "./agent/galaxy-status";
 import type { SessionDocument } from "./agent/saved";
@@ -107,6 +108,7 @@ export interface OrbitBrowserOptions {
    * doesn't host as a plugin has none, and its picker offers every other provider.
    */
   galaxyChatUrl?: string;
+  capabilities?: Capability[];
   pyodideURL: string;
   /** The flavor's agent worker; see AgentClient. */
   createWorker: () => Worker;
@@ -183,6 +185,7 @@ export async function mountOrbitBrowser(
     root: options.galaxyRoot,
     datasetId: options.datasetId,
     galaxyChatUrl: options.galaxyChatUrl,
+    capabilities: options.capabilities,
   };
   const host = hostOf(container);
   const styles: HTMLStyleElement[] = [];

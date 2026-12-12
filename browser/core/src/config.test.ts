@@ -19,16 +19,18 @@ describe("buildConfig", () => {
     expect(unhosted.ai_base_url).toBeUndefined();
   });
 
-  // Launched has no field for either, but a launch that carries the plugin's specs along
-  // anyway still mustn't pass them through.
-  it("carries no Galaxy key or capability grant from whatever launched it", () => {
-    const launched = {
-      ...incoming,
-      galaxy_api_key: "fea4130124bb18ef",
-      capabilities: "llm,local,read",
-    } as Launched;
-    const config = JSON.stringify(buildConfig(launched));
-    expect(config).not.toContain("fea4130124bb18ef");
-    expect(config).not.toContain("llm,local,read");
+  // Launched has no field for it, but a launch that carries the plugin's specs along
+  // anyway still mustn't pass it through.
+  it("carries no Galaxy key from whatever launched it", () => {
+    const launched = { ...incoming, galaxy_api_key: "fea4130124bb18ef" } as Launched;
+    expect(JSON.stringify(buildConfig(launched))).not.toContain("fea4130124bb18ef");
+  });
+
+  it("carries the host's capability grant to the worker", () => {
+    expect(buildConfig({ ...incoming, capabilities: ["llm", "read"] }).capabilities).toEqual([
+      "llm",
+      "read",
+    ]);
+    expect(buildConfig(incoming).capabilities).toBeUndefined();
   });
 });
