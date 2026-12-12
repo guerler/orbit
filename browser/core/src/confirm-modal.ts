@@ -66,7 +66,7 @@ export function createConfirm(deps: ConfirmDeps) {
     accept.addEventListener("click", onYes);
     deny.addEventListener("click", onNo);
     container.addEventListener("keydown", onKey, true);
-    accept.focus();
+    deny.focus();
     shown = {
       id,
       close: () => {
