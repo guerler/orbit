@@ -237,9 +237,13 @@ describe("a saved Olit visualization is a restorable conversation", { timeout: 3
     await two.turn("again");
     const sent = requests.at(-1)!.messages;
     expect(sent[0].role).toBe("system");
-    expect(sent[0].content).toContain("You are Olit.");
+    expect(sent[0].content).toContain("You are an AI assistant helping users work with Galaxy.");
     expect(
-      sent.filter((m) => m.role === "system" && m.content.includes("You are Olit.")),
+      sent.filter(
+        (m) =>
+          m.role === "system" &&
+          m.content.includes("You are an AI assistant helping users work with Galaxy."),
+      ),
     ).toHaveLength(1);
   });
 
@@ -264,7 +268,7 @@ describe("a saved Olit visualization is a restorable conversation", { timeout: 3
     const one = await machine();
     const a = title(await one.export(await one.create({})));
     const b = title(await one.export(await one.create({})));
-    expect(a).toMatch(/^Olit Session \([0-9a-f]{8}\)$/);
+    expect(a).toMatch(/^Conversation \([0-9a-f]{8}\)$/);
     expect(a).not.toEqual(b);
   });
 

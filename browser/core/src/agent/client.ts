@@ -34,7 +34,9 @@ export class AgentClient {
     // A worker that never loads, or dies outside a message, would otherwise leave Send inert.
     this.worker.onerror = (e) => {
       e.preventDefault();
-      listen({ type: "failed", message: e.message || `${name}'s worker failed to start.` });
+      const message = e.message || `${name}'s worker failed to start.`;
+      this.fail(message);
+      listen({ type: "failed", message });
     };
   }
 
