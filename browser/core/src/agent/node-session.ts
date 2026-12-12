@@ -9,7 +9,8 @@ const write = (value: unknown) => process.stdout.write(`${JSON.stringify(value)}
 
 /**
  * One conversation over JSON lines: `create`, `turn`, `settle`, `restart` (answered with the
- * history's records to continue), `recover`, `export`, `close`.
+ * history's records to continue), `recover`, `export`, `close`. A `turn` may list in `confirm`
+ * the titles of the confirmations to accept while it runs; every other one is declined.
  * Results carry pi-durable's entries as they were appended. `--describe --root <dir>` prints
  * what the agent publishes about itself instead, read from `layoutFor(<dir>)`.
  */
@@ -21,6 +22,7 @@ export function runNodeSession(
   console.log = console.info = (...parts: unknown[]) => console.error(...parts);
 
   let session: Headless | undefined;
+  let accepted: string[] = [];
 
   /** Not top-level await: a lazily imported provider is declared after this module's body, so
    * the module has to finish evaluating before the first request reaches it. */
@@ -41,10 +43,16 @@ export function runNodeSession(
             python: nodePython(),
             env: process.env,
             flavor,
+            confirm: (title) => accepted.includes(title),
           });
           write({ result: {} });
         } else if (request.op === "turn") {
-          write({ result: await session!.turn(request.text) });
+          accepted = Array.isArray(request.confirm) ? request.confirm : [];
+          try {
+            write({ result: await session!.turn(request.text) });
+          } finally {
+            accepted = [];
+          }
         } else if (request.op === "settle") {
           write({ result: await session!.settle(Number(request.timeout) || 600) });
         } else if (request.op === "restart") {
