@@ -318,7 +318,12 @@ export function compiled(spec: Json): { compiles: boolean; problems: string[] } 
     );
     parse(runnable, undefined, { ast: true });
   } catch (err) {
-    problems.push(String((err as Error)?.message ?? err));
+    const message = String((err as Error)?.message ?? err);
+    problems.push(
+      err instanceof TypeError
+        ? `it is not valid Vega-Lite (${SCHEMA}); Vega-Lite failed on it with an internal error: ${message}`
+        : message,
+    );
   }
   return { compiles: problems.length === 0, problems };
 }

@@ -265,6 +265,14 @@ describe("what reaches the page", () => {
     expect(broken.problems.length).toBeGreaterThan(0);
   });
 
+  it("says a spec vega-lite fails on internally is not valid Vega-Lite", () => {
+    const layered = { layer: [{ ...SCATTER, mark: { opacity: 0.5, point: true } }, SCATTER] };
+    expect(vega.compiled(built(layered).ready!).problems).toEqual([
+      `it is not valid Vega-Lite (${vega.SCHEMA}); Vega-Lite failed on it with an internal ` +
+        "error: Cannot read properties of undefined (reading 'filled')",
+    ]);
+  });
+
   it("reports an expression the renderer cannot parse", () => {
     const spec = (calculate: string) =>
       built({ ...SCATTER, transform: [{ calculate, as: "p" }] }).ready!;
