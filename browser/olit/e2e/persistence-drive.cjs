@@ -37,6 +37,15 @@ async function say(root, text) {
     await root.locator("#send-btn:not(.hidden)").waitFor({ timeout: 60000 });
 }
 
+async function startNew(root, unsaved) {
+    await root.locator("#reset-btn").click();
+    if (unsaved) {
+        await root.locator("#ext-accept", { hasText: "Start new" }).click({ timeout: 30000 });
+    }
+    await root.locator("text=/Started a new conversation/").last().waitFor({ timeout: 30000 });
+    check(`New ${unsaved ? "asks before discarding unsaved changes" : "starts over without asking once saved"}`, unsaved || (await root.locator("#ext-overlay.hidden").count()) === 1);
+}
+
 const text = async (root) => (await root.locator("#messages").innerText()).replace(/\s+/g, " ");
 const chats = async () => (await fetch(`${STUB}/__chats`)).json();
 const visualizations = async () => (await fetch(`${STUB}/__visualizations`)).json();
@@ -102,8 +111,7 @@ async function notebooks(context, mode) {
     const after = await notebookPages(history);
     check(`${mode}: after reopening, a notebook entry updates the same page`, after.length === 1 && after[0].id === page.id && after[0].content.includes(`second entry ${mode}`), after.map((p) => p.id).join());
 
-    await b.root.locator("#reset-btn").click();
-    await b.root.locator("text=/Started a new conversation/").waitFor({ timeout: 30000 });
+    await startNew(b.root, true);
     await write(b.root, `third entry ${mode}`);
     const both = await notebookPages(history);
     const other = both.find((p) => p.id !== page.id);
@@ -147,7 +155,7 @@ async function notebooks(context, mode) {
     // Deleting every chat, the shown one among them.
     await say(a.root, "first of two");
     const one = (await save(a.root, chats)).writes.at(-1)?.split(" ")[1];
-    await a.root.locator("#reset-btn").click();
+    await startNew(a.root, false);
     await say(a.root, "second of two");
     const two = (await save(a.root, chats)).writes.at(-1)?.split(" ")[1];
     await deleteChats([one, two]);
@@ -181,7 +189,7 @@ async function notebooks(context, mode) {
 
     // History: a conversation keeps the history it started in; a new launch takes the current one.
     await fetch(`${STUB}/__history?id=h2`);
-    await b.root.locator("#reset-btn").click();
+    await startNew(b.root, false);
     await say(b.root, "after the switch, from New");
     const fromNew = (await save(b.root, chats)).writes.at(-1)?.split(" ")[1];
     check("New keeps the conversation's history", (await chats()).chats[fromNew]?.document?.history_id === "h1", (await chats()).chats[fromNew]?.document?.history_id);

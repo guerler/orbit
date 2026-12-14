@@ -64,6 +64,7 @@ function check(name, ok, detail) {
     await page.click("#send-btn");
     check("a turn in the new conversation completed", await idle());
     await page.click("#reset-btn");
+    await page.click("#ext-accept");
     await page.waitForTimeout(500);
     const reset = await page.evaluate(() => document.body.innerText);
     check("reset clears the panel", !reset.includes(ASK));

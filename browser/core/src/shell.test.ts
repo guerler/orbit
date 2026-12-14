@@ -380,6 +380,89 @@ describe("a save that Galaxy answers late", () => {
   });
 });
 
+describe("New on a conversation kept only in memory", () => {
+  const answered = {
+    type: "events",
+    events: [
+      {
+        type: "snapshot",
+        entries: [{ kind: "pi.user", model: [{ role: "user", content: "a question" }] }],
+        usage: { models: {} },
+      },
+      { type: "run_start" },
+      { type: "run_end", inputs: [] },
+    ],
+  } as unknown as WorkerMessage;
+
+  async function mountAnswered(inMemory: boolean) {
+    const worker = fakeWorker();
+    await mountOrbitBrowser(container, {
+      ...base,
+      inMemory,
+      createWorker: () => worker as unknown as Worker,
+      launch: async () => ({ historyId: "h1" }),
+      sessions: { save: async () => "c1", savedState: () => {}, savedNote: "Saved." },
+    });
+    worker.say({ type: "ready", galaxy: { connected: true } } as unknown as WorkerMessage);
+    worker.say(answered);
+    const reset = container.querySelector<HTMLButtonElement>("#reset-btn")!;
+    await vi.waitFor(() => expect(reset.disabled).toBe(false));
+    return { worker, reset };
+  }
+  const resets = (worker: ReturnType<typeof fakeWorker>) =>
+    worker.sent.filter((m) => m.type === "reset").length;
+
+  it("asks before discarding unsaved changes, and starts over only when accepted", async () => {
+    const { worker, reset } = await mountAnswered(true);
+    const accept = container.querySelector<HTMLButtonElement>("#ext-accept")!;
+    reset.click();
+    await vi.waitFor(() => expect(accept.textContent).toBe("Start new"));
+    container.querySelector<HTMLButtonElement>("#ext-deny")!.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(resets(worker)).toBe(0);
+    reset.click();
+    await vi.waitFor(() => expect(accept.textContent).toBe("Start new"));
+    accept.click();
+    await vi.waitFor(() => expect(resets(worker)).toBe(1));
+  });
+
+  it("starts over without asking once the conversation is saved", async () => {
+    const { worker, reset } = await mountAnswered(true);
+    container.querySelector<HTMLButtonElement>("#save-btn")!.click();
+    const exported = await vi.waitFor(() => {
+      const found = worker.sent.find((m) => m.type === "export");
+      if (!found) throw new Error("not exported yet");
+      return found;
+    });
+    worker.say({ type: "reply", id: exported.id, value: { session: {}, entries: [] } });
+    const noted = await vi.waitFor(() => {
+      const found = worker.sent.find((m) => m.type === "saved");
+      if (!found) throw new Error("not noted yet");
+      return found;
+    });
+    worker.say({ type: "reply", id: noted.id, value: undefined } as unknown as WorkerMessage);
+    await vi.waitFor(() => expect(reset.disabled).toBe(false));
+    reset.click();
+    await vi.waitFor(() => expect(resets(worker)).toBe(1));
+    expect(container.querySelector("#ext-overlay")!.classList.contains("hidden")).toBe(true);
+  });
+
+  it("neither asks nor starts over while a run is going", async () => {
+    const { worker, reset } = await mountAnswered(true);
+    worker.say({ type: "events", events: [{ type: "run_start" }] } as unknown as WorkerMessage);
+    reset.click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(container.querySelector("#ext-overlay")!.classList.contains("hidden")).toBe(true);
+    expect(resets(worker)).toBe(0);
+  });
+
+  it("starts over without asking when the browser keeps the conversation", async () => {
+    const { worker, reset } = await mountAnswered(false);
+    reset.click();
+    await vi.waitFor(() => expect(resets(worker)).toBe(1));
+  });
+});
+
 describe("history items dropped on the shell", () => {
   const mountDrop = async () => {
     await mountOrbitBrowser(container, {

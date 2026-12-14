@@ -43,6 +43,8 @@ const shown = (frame, pattern, ms = 120000) =>
     check("the record notes the job as submitted", SUBMITTED.test((await record())?.content || ""));
 
     await frame.locator("#reset-btn").click();
+    check("New asks before discarding the unsaved conversation", await shown(frame, "unsaved changes, which will be lost"));
+    await frame.locator("#ext-accept").click();
     check("Reset starts a new conversation", await shown(frame, "Started a new conversation", 30000));
     const before = (await get("/__seen")).calls;
 
