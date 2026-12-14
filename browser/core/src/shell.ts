@@ -206,6 +206,11 @@ export async function mountOrbitBrowser(
   let askNext = () => {};
   /** The save running, if any: nothing changes the conversation until it ends. */
   let saving: Promise<void> | undefined;
+  let unsaved = false;
+  function reportSaved(saved: boolean) {
+    unsaved = !saved;
+    sessions?.savedState(saved);
+  }
   const handle: OrbitBrowserHandle = {
     dispose() {
       mounted.abort();
@@ -350,7 +355,7 @@ export async function mountOrbitBrowser(
     if (outcome.error) console.error(`[${brand.id}] run failed`, outcome.error);
     say(outcomeNotice(outcome));
     if (el.save && !saving) el.save.textContent = "Save";
-    sessions?.savedState(false);
+    reportSaved(false);
     refreshControls();
   }
 
@@ -634,7 +639,7 @@ export async function mountOrbitBrowser(
         .catch((e) => console.warn(`[${brand.id}] could not note the save here`, e));
       showing(id);
       button.textContent = "Saved";
-      sessions!.savedState(true);
+      reportSaved(true);
       info(sessions!.savedNote);
     }
   }
@@ -685,7 +690,7 @@ export async function mountOrbitBrowser(
     // Busy from the click: the run starts once the worker has stored the message.
     setBusy(true);
     // Mark the conversation unsaved as soon as a question is sent.
-    sessions?.savedState(false);
+    reportSaved(false);
     chat.showThinking();
     agent.submit(text);
   }
@@ -699,19 +704,31 @@ export async function mountOrbitBrowser(
   el.send.addEventListener("click", submit);
   el.abort.addEventListener("click", stop);
   // loom: "reset session -- fresh start, no --continue".
-  el.reset.addEventListener("click", () => {
+  el.reset.addEventListener("click", async () => {
     if (!busy && ready && !saving) {
-      startNew();
+      const discard = !(options.inMemory && unsaved) || (await confirmDiscard());
+      if (discard && !busy && ready && !saving) {
+        startNew();
+      }
     }
   });
 
+  function confirmDiscard() {
+    return confirm.ask({
+      title: "New conversation",
+      message: "This conversation has unsaved changes, which will be lost. Start a new one?",
+      accept: "Start new",
+      deny: "Cancel",
+    });
+  }
+
   /**
-   * Starts a new conversation. The previous one is kept, saved or not; `holding` says its running
-   * turn stops.
+   * Starts a new conversation; `holding` says its running turn stops. Without `inMemory`, the
+   * previous one stays in this browser, saved or not.
    */
   function startNew(holding = false) {
     showing(undefined);
-    sessions?.savedState(true);
+    reportSaved(true);
     el.artifactContent.innerHTML = "";
     afterReset =
       "Started a new conversation." +

@@ -308,6 +308,7 @@ const until = async (fn, ms = 60000) => {
         const again = await notebookPages(history);
         check(`${mode}: after reopening, a notebook entry updates the same page`, again.length === 1 && again[0].id === page?.id && (await pageText(page?.id)).includes(`second entry ${mode}`), again.map((x) => x.id).join());
         await root(n2).locator("#reset-btn").click();
+        await root(n2).locator("#ext-accept").click();
         await root(n2).locator("text=/Started a new conversation/").waitFor({ timeout: 30000 });
         script.push(entry(`third entry ${mode}`), { text: "Notebook written" });
         await say(root(n2), "start the notebook of this new conversation");
