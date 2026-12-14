@@ -568,7 +568,6 @@ async function begin(
     galaxyProblem: runtime!.galaxyProblem,
     recordsProblem,
     savedProblem,
-    savedAs: await runtime!.savedAs(next),
   });
 }
 

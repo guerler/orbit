@@ -77,10 +77,6 @@ export interface LaunchContext {
 
 /** Where a conversation is saved, when the flavor saves them: absent, the page offers no Save. */
 export interface SessionStore {
-  /**
-   * Store name. Saves are keyed by name and id, since two stores can use the same id.
-   */
-  kind: string;
   save(document: SessionDocument, id?: string, signal?: AbortSignal): Promise<string>;
   /** Whether the conversation as it stands is saved, for a host that asks before closing. */
   savedState(saved: boolean): void;
@@ -268,8 +264,6 @@ export async function mountOrbitBrowser(
     return handle;
   }
   let savedId = launch.saved?.id;
-  /** Key for a saved session in this browser: store name and id. */
-  const keptAs = (id: string) => `${sessions?.kind ?? ""}/${id}`;
   /** Sets the shown saved session and reports changes to the store. */
   function showing(id: string | undefined) {
     const changed = id !== savedId;
@@ -436,7 +430,7 @@ export async function mountOrbitBrowser(
     config: workerConfig(),
     placement: { historyId: launch.historyId, datasetId: config.dataset_id },
     ...(options.inMemory ? { inMemory: true } : {}),
-    ...(launch.saved ? { saved: { ...launch.saved, id: keptAs(launch.saved.id) } } : {}),
+    ...(launch.saved ? { saved: launch.saved } : {}),
   };
 
   const confirm = createConfirm({
@@ -496,12 +490,8 @@ export async function mountOrbitBrowser(
         galaxyStatus = message.galaxy;
         // Which brain answers, where a drive can read it (e2e/brain.cjs).
         document.documentElement.dataset.brain = message.brain ?? "browser";
-        const kind = `${sessions?.kind}/`;
         // A save that could not be opened stays as it is: Save stores this conversation anew.
         if (message.savedProblem) showing(undefined);
-        if (sessions && savedId === undefined && message.savedAs?.startsWith(kind)) {
-          showing(message.savedAs.slice(kind.length));
-        }
         refreshControls();
         readyNotices({
           unkept: message.unkept,
@@ -639,9 +629,8 @@ export async function mountOrbitBrowser(
       }
     }
     if (id !== undefined && !mounted.signal.aborted) {
-      // Galaxy has it; this browser's note only lets a reload reopen it as that save.
       await agent
-        .saved(keptAs(id), exported!)
+        .saved(id, exported!)
         .catch((e) => console.warn(`[${brand.id}] could not note the save here`, e));
       showing(id);
       button.textContent = "Saved";

@@ -113,7 +113,6 @@ export const OTHER_VERSION_NOTE =
   "This chat was saved by another version of Orbit Lite, so it shows its questions and answers only. Saving creates a new chat and keeps this one.";
 
 export const chats: Store = {
-  kind: "chat",
   wording: {
     savedNote: "Saved. Open it from your chats on any device.",
     label: "Save this conversation to reopen it on any device",

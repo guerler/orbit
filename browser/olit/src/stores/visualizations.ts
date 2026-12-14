@@ -23,7 +23,6 @@ export function title(document: SessionDocument): string {
 }
 
 export const visualizations: Store = {
-  kind: "visualization",
   wording: {
     savedNote: "Saved. Open it from Galaxy's visualizations on any device.",
     label: "Save this conversation to Galaxy to reopen it on any device",

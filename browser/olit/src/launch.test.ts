@@ -5,7 +5,9 @@ import { connectGalaxy } from "@galaxyproject/orbit-browser/testing";
 import type { LaunchContext } from "@galaxyproject/orbit-browser";
 import { parseIncoming } from "./incoming";
 import { shellOptions, type LaunchRequest } from "./launch";
+import { chats } from "./stores/chats";
 import { NotYours, type Opened, type Saves, type Store } from "./stores/store";
+import { visualizations } from "./stores/visualizations";
 
 const galaxy = connectGalaxy({ root: "http://galaxy/" });
 
@@ -55,7 +57,6 @@ function store(load: (id: string) => Promise<Opened | null>) {
     },
   };
   const definition: Store = {
-    kind: "test",
     wording: { savedNote: "Saved here." },
     connect: () => saves,
   };
@@ -158,7 +159,7 @@ describe("launching without a save", () => {
 });
 
 describe("saving through the store", () => {
-  it("passes the store's name and wording, and saves to it after launch", async () => {
+  it("passes the store's wording, and saves to it after launch", async () => {
     routes(CURRENT);
     const { definition, saved } = store(async () => null);
     const report = { savedState: vi.fn() };
@@ -167,7 +168,7 @@ describe("saving through the store", () => {
     const document = session();
     expect(await shell.sessions!.save(document, "s1")).toBe("s1");
     expect(saved).toEqual([{ document, id: "s1" }]);
-    expect(shell.sessions).toMatchObject({ kind: "test", savedNote: "Saved here." });
+    expect(shell.sessions).toMatchObject({ savedNote: "Saved here." });
     shell.sessions!.savedState(true);
     expect(report.savedState).toHaveBeenCalledWith(true);
   });
@@ -175,8 +176,8 @@ describe("saving through the store", () => {
 
 describe("where a mode keeps its state", () => {
   it("keeps both modes in memory", () => {
-    for (const kind of ["chat", "visualization"]) {
-      const shell = options({ ...store(async () => null).definition, kind }, {});
+    for (const definition of [chats, visualizations]) {
+      const shell = options(definition, {});
       expect(shell.inMemory).toBe(true);
     }
   });

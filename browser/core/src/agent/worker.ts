@@ -42,8 +42,6 @@ export type WorkerMessage =
       galaxyProblem?: string;
       /** Why the history's earlier records could not be looked up. */
       recordsProblem?: string;
-      /** The newest save holding the conversation shown, keyed as the page keys saves. */
-      savedAs?: string;
       /** Why the saved conversation asked for could not be opened, so a new one was. */
       savedProblem?: string;
     }
