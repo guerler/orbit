@@ -9,7 +9,7 @@
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { getState, getNotebookPath, getCurrentHistoryId, setCurrentHistoryId } from "./state";
-import { recordStore } from "./record-store";
+import { NEW_NOTEBOOK_PAGE, recordStore } from "./record-store";
 import { isTeamDispatchEnabled } from "./teams/is-enabled";
 import { isSessionIndexEnabled } from "./session-index/is-enabled";
 import { loadConfig } from "./config";
@@ -155,16 +155,16 @@ Nothing can be written to the notebook, so keep findings in your replies.
     return `
 ## Notebook (project log)
 
-This conversation has no notebook page yet. Write to it with \`${update}\`, and
-leave \`page_id\` out: the first such call makes the page, on this conversation's history, and
-writes there. Project context, plans and progress notes go there.
+This conversation has no notebook page yet. Write to it with \`${update}\` and
+\`page_id: "${NEW_NOTEBOOK_PAGE}"\`: the first such call makes the page, on this conversation's
+history, and writes there. Project context, plans and progress notes go there.
 `;
   }
   const url = galaxyArtifactUrl(galaxyCredentials().url, "page", store.pageId);
   const page = url
     ? `[Galaxy page \`${store.pageId}\`](${url})`
     : `Galaxy page \`${store.pageId}\``;
-  const writeIt = `Write to it with \`${update}\`: leave \`page_id\` out, or give \`page_id: "${store.pageId}"\`.`;
+  const writeIt = `Write to it with \`${update}\` and \`page_id: "${store.pageId}"\`.`;
   if (!content.trim()) {
     return `
 ## Notebook (project log)
@@ -834,9 +834,9 @@ which is reference`,
   return {
     tool,
     howToWrite: `that is an edit to **the notebook page**, this
-conversation's Galaxy page, made with \`${update}\`: leave \`page_id\` out and the call writes
-the notebook page. If the conversation has none yet, that first write makes it. There is no
-notebook file, and no Edit or Write tool.`,
+conversation's Galaxy page, made with \`${update}\` and the notebook page's \`page_id\` from
+the "Notebook (project log)" section. If the conversation has none yet, give \`page_id: "${NEW_NOTEBOOK_PAGE}"\`
+and that first write makes it. There is no notebook file, and no Edit or Write tool.`,
     editing: [
       `- **Add to the notebook a section at a time.** \`${update}({ section_heading,
   section_content })\` replaces that one section, or adds it at the end when the page has no

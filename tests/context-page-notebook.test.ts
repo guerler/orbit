@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setupContextInjection } from "../extensions/orbit/context";
-import { setRecordStore } from "../extensions/orbit/record-store";
+import { NEW_NOTEBOOK_PAGE, setRecordStore } from "../extensions/orbit/record-store";
 import { createPageRecordStore } from "../extensions/orbit/record-store-page";
 import { resetState, setNotebookPath } from "../extensions/orbit/state";
 import { unknownAnchorMessage } from "../extensions/orbit/notebook-anchors";
@@ -142,11 +142,11 @@ describe("the conversation's notebook page", () => {
     expect(galaxy.created()).toBe(0);
     expect(notebook).toContain("no notebook page yet");
     expect(notebook).toContain("`update_page`");
-    expect(notebook).toContain("leave `page_id` out");
+    expect(notebook).toContain(`page_id: "${NEW_NOTEBOOK_PAGE}"`);
     expect(notebook).not.toContain("Edit/Write");
     expect(notebook).not.toContain("this file");
     // The system prompt holds for the whole session, page or no page yet.
-    expect(systemPrompt).toContain("leave `page_id` out");
+    expect(systemPrompt).toContain(`page_id: "${NEW_NOTEBOOK_PAGE}"`);
     expect(systemPrompt).not.toContain("gives its `page_id`");
   });
 
@@ -157,7 +157,7 @@ describe("the conversation's notebook page", () => {
     setRecordStore(createPageRecordStore({ key: KEY, pageId: "p9", create: galaxy.create }));
     const { notebook } = await turn(wire());
     expect(galaxy.created()).toBe(0);
-    expect(notebook).toContain("p9");
+    expect(notebook).toContain('`page_id: "p9"`');
     expect(notebook).toContain("`update_page`");
     expect(notebook).toContain("notes");
     expect(notebook).not.toContain("Edit/Write");
