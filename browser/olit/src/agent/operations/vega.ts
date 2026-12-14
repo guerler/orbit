@@ -1,6 +1,6 @@
 import { quote, segment, tables } from "@galaxyproject/orbit-browser/agent";
 import { parse, scheme } from "vega";
-import { compile } from "vega-lite";
+import { accessPathDepth, compile, removePathFromField } from "vega-lite";
 
 import { isObject, type Json } from "./common";
 
@@ -24,6 +24,27 @@ const TRANSFORM_DEFAULTS: Record<string, string[]> = {
 const OPAQUE_TRANSFORMS = ["pivot", "flatten"];
 
 const DATUM = /datum(?:\.([A-Za-z_]\w*)|\[\s*['"]([^'"]+)['"]\s*\])/g;
+
+/** A column name as a Vega-Lite field, escaped as Vega-Lite itself escapes one. */
+const asField = (name: string) => name.replace(/[.[\]'"]/g, "\\$&");
+
+/** The column a Vega-Lite field names, or the field itself when Vega-Lite cannot read it as one. */
+function columnOf(field: string): string {
+  try {
+    return removePathFromField(field);
+  } catch {
+    return field;
+  }
+}
+
+/** Whether Vega-Lite reads `field` as a nested path, or cannot read it as a field at all. */
+function readsAsPath(field: string): boolean {
+  try {
+    return accessPathDepth(field) > 1;
+  } catch {
+    return true;
+  }
+}
 
 const isInt = (value: unknown): value is number => Number.isInteger(value);
 
@@ -58,6 +79,17 @@ export function unreferenceable(details: Json): string | null {
   return tables.unreadable(details);
 }
 
+/**
+ * Numeric columns a calculate converts instead of the reader's parse: those the data-row test reads
+ * first, and those with a dot, bracket or quote, which parse cannot name for data from a url.
+ */
+function convertedLater(details: Json): string[] {
+  const later = tables.dataRows(details)?.numericAfter ?? [];
+  return tables
+    .numericColumns(details)
+    .filter((name) => later.includes(name) || asField(name) !== name);
+}
+
 /** The one data source a spec gets: this dataset's bytes, described from its metadata. */
 export function dataBlock(datasetId: string, details: Json, root = "/"): Json {
   const delimiter = tables.delimiter(details);
@@ -66,7 +98,7 @@ export function dataBlock(datasetId: string, details: Json, root = "/"): Json {
       ? { type: "csv" }
       : { type: "dsv", delimiter }
     : { type: "dsv", delimiter, header: tables.columnNames(details) };
-  const later = tables.dataRows(details)?.numericAfter ?? [];
+  const later = convertedLater(details);
   const parse = Object.fromEntries(
     tables
       .numericColumns(details)
@@ -145,8 +177,8 @@ export function producedFields(node: unknown): Set<string> {
       }
     }
     if ("bin" in step && typeof step.field === "string") {
-      made.add(`${step.field}_start`);
-      made.add(`${step.field}_end`);
+      made.add(`${columnOf(step.field)}_start`);
+      made.add(`${columnOf(step.field)}_end`);
     }
   }
   return made;
@@ -167,7 +199,7 @@ export function readFields(node: unknown): Set<string> {
     for (const [key, value] of Object.entries(node)) {
       if (key === "filter" && typeof value === "string") {
         for (const match of value.matchAll(DATUM)) {
-          found.add(match[1] || match[2]);
+          found.add(asField(match[1] || match[2]));
         }
       }
       readFields(value).forEach((f) => found.add(f));
@@ -193,8 +225,8 @@ export function unsatisfiableTypes(spec: Json, details: Json): string[] {
       if (!isObject(entry) || entry.type !== "quantitative") {
         continue;
       }
-      const field = entry.field;
-      if (typed.has(field) && !tables.NUMERIC.includes(typed.get(field) as string)) {
+      const field = typeof entry.field === "string" ? columnOf(entry.field) : undefined;
+      if (field && typed.has(field) && !tables.NUMERIC.includes(typed.get(field) as string)) {
         suspect.add(field);
       }
     }
@@ -241,9 +273,10 @@ export function build(
   const available = tables.columnNames(details);
   if (!namesAreOpaque(spec)) {
     const produced = producedFields(spec);
-    const unknown = [...readFields(spec)]
-      .filter((f) => !available.includes(f) && !produced.has(f))
-      .sort();
+    const known = (name: string) => available.includes(name) || produced.has(name);
+    const read = [...readFields(spec)].sort();
+    const paths = read.filter(readsAsPath);
+    const unknown = read.filter((f) => !known(paths.includes(f) ? f : columnOf(f)));
     if (unknown.length) {
       return {
         ready: null,
@@ -252,19 +285,26 @@ export function build(
           `not hold. Its columns are ${available.map(quote).join(", ")}.`,
       };
     }
+    if (paths.length) {
+      return {
+        ready: null,
+        refusal:
+          `Vega-Lite reads a dot, bracket or quote in a field as a path, so name these columns ` +
+          `as ${paths.map((f) => quote(asField(f))).join(", ")}, not ` +
+          `${paths.map(quote).join(", ")}.`,
+      };
+    }
   }
   const { $schema: _, ...rest } = spec;
   // At the top, where every layer, facet and concatenated view reads the one source from.
   const rows = tables.dataRows(details);
-  const kept = rows
-    ? [
-        { filter: rows.test },
-        ...rows.numericAfter.map((name) => ({
-          calculate: `toNumber(datum[${JSON.stringify(name)}])`,
-          as: name,
-        })),
-      ]
-    : [];
+  const kept = [
+    ...(rows ? [{ filter: rows.test }] : []),
+    ...convertedLater(details).map((name) => ({
+      calculate: `toNumber(datum[${JSON.stringify(name)}])`,
+      as: name,
+    })),
+  ];
   const transform = [...kept, ...((rest.transform as Json[] | undefined) ?? [])];
   return {
     ready: {

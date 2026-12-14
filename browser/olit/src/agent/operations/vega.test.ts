@@ -1,3 +1,5 @@
+import { loader as vegaLoader, parse, View } from "vega";
+import { compile, type TopLevelSpec } from "vega-lite";
 import { describe, expect, it } from "vitest";
 
 import { registerArtifactKinds, toPage } from "@galaxyproject/orbit-browser/artifacts";
@@ -240,6 +242,117 @@ describe("field names", () => {
       encoding: { x: { field: "whatever_the_data_said", type: "quantitative" } },
     };
     expect(built(spec).refusal).toBeNull();
+  });
+});
+
+describe("column names with dots, brackets and quotes", () => {
+  type Drawn = {
+    root: {
+      items: {
+        items: {
+          marktype: string;
+          items: { datum: Record<string, unknown>; x: number; y: number }[];
+        }[];
+      }[];
+    };
+  };
+  const DOTTED = {
+    ...CSV,
+    metadata_columns: 3,
+    metadata_column_names: ["gene", "P.Value", "Volume [mm3]"],
+    metadata_column_types: ["str", "float", "float"],
+  };
+  const plotting = (x: string, y: string) => ({
+    mark: "point",
+    encoding: {
+      x: { field: x, type: "quantitative" },
+      y: { field: y, type: "quantitative" },
+    },
+  });
+  const ranked = (x: string, y: string) => ({
+    ...plotting(x, y),
+    transform: [
+      { window: [{ op: "rank", as: "rank" }], sort: [{ field: x, order: "descending" }] },
+      { filter: "datum.rank <= 2" },
+    ],
+  });
+  const drawn = async (ready: unknown, csv: string) => {
+    const loader = vegaLoader();
+    loader.load = async () => csv;
+    const view = new View(parse(compile(ready as TopLevelSpec).spec), { renderer: "none", loader });
+    try {
+      await view.runAsync();
+      return (view.scenegraph() as unknown as Drawn).root.items[0].items.find(
+        (group) => group.marktype === "symbol",
+      )!.items;
+    } finally {
+      view.finalize();
+    }
+  };
+
+  it("refuses a dot or bracket left unescaped and names the escaped field", () => {
+    const { refusal } = built(plotting("P.Value", "Volume [mm3]"), DOTTED);
+    expect(refusal).toContain(
+      'as "P\\\\.Value", "Volume \\\\[mm3\\\\]", not "P.Value", "Volume [mm3]".',
+    );
+  });
+
+  it("still names a nested path that is no column as unknown", () => {
+    expect(built(plotting("P.Val", "Volume \\[mm3\\]"), DOTTED).refusal).toContain(
+      'reads "P.Val", which this dataset does not hold',
+    );
+  });
+
+  it("draws escaped fields from the columns it converts to numbers", async () => {
+    const { ready, refusal } = built(ranked("P\\.Value", "Volume \\[mm3\\]"), DOTTED);
+    expect(refusal).toBeNull();
+    expect(ready!.data.format.parse).toBeUndefined();
+    const marks = await drawn(
+      ready,
+      "gene,P.Value,Volume [mm3]\na,9.5,1.5\nb,10.5,2.5\nc,100,3.5\n",
+    );
+    expect(marks.map((mark) => mark.datum["P.Value"]).sort()).toEqual([10.5, 100]);
+    expect(marks.every((mark) => Number.isFinite(mark.x) && Number.isFinite(mark.y))).toBe(true);
+  });
+
+  it("reads a column a filter expression names whole", () => {
+    const spec = {
+      ...plotting("P\\.Value", "Volume \\[mm3\\]"),
+      transform: [{ filter: "datum['P.Value'] < 50" }],
+    };
+    expect(built(spec, DOTTED).refusal).toBeNull();
+  });
+
+  it("draws a dataset with a quote in a numeric column's name", async () => {
+    const QUOTED = { ...DOTTED, metadata_column_names: ["gene", "5' UTR", "Volume [mm3]"] };
+    const { ready, refusal } = built(ranked("5\\' UTR", "Volume \\[mm3\\]"), QUOTED);
+    expect(refusal).toBeNull();
+    expect(vega.compiled(ready!).problems).toEqual([]);
+    const marks = await drawn(
+      ready,
+      "gene,5' UTR,Volume [mm3]\na,9.5,1.5\nb,10.5,2.5\nc,100,3.5\n",
+    );
+    expect(marks.map((mark) => mark.datum["5' UTR"]).sort()).toEqual([10.5, 100]);
+  });
+
+  it("refuses an unescaped quote and names the escaped field", () => {
+    const QUOTED = { ...DOTTED, metadata_column_names: ["gene", "5' UTR", "Volume [mm3]"] };
+    const binned = {
+      ...plotting("5' UTR", "Volume \\[mm3\\]"),
+      transform: [{ bin: true, field: "5' UTR", as: "binned" }],
+    };
+    for (const spec of [plotting("5' UTR", "Volume \\[mm3\\]"), binned]) {
+      const { refusal } = built(spec, QUOTED);
+      expect(refusal).toContain(`as "5\\\\' UTR", not "5' UTR".`);
+    }
+  });
+
+  it("types an escaped field by the column it names", () => {
+    const named = { ...DOTTED, metadata_column_types: ["str", "str", "float"] };
+    expect(vega.unsatisfiableTypes(plotting("P\\.Value", "gene"), named)).toEqual([
+      "P.Value",
+      "gene",
+    ]);
   });
 });
 
