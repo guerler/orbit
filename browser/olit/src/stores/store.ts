@@ -23,8 +23,6 @@ export interface Saves {
 }
 
 export interface Store {
-  /** Store name; this browser keys its saves by it. */
-  kind: string;
   /** Text the page shows about saving. */
   wording: Pick<SessionStore, "savedNote" | "label" | "keepHint">;
   connect(galaxy: Galaxy): Saves;

@@ -339,7 +339,7 @@ describe("the Orbit worker", { timeout: 30_000 }, () => {
         { poll_ms: 5 },
         pages,
         {},
-        { inMemory: true, saved: { id: "chat/c1", document } },
+        { inMemory: true, saved: { id: "c1", document } },
       );
       fake.job.state = "ok";
       await vi.waitFor(() => expect(seen("settled")).toHaveLength(1), { timeout: 10_000 });

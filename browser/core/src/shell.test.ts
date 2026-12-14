@@ -75,7 +75,7 @@ describe("a flavor with no session store", () => {
       ...base,
       createWorker: vi.fn(),
       launch: async () => ({ stop: "stopped" }),
-      sessions: { kind: "test", save: async () => "id", savedState: () => {}, savedNote: "Saved." },
+      sessions: { save: async () => "id", savedState: () => {}, savedNote: "Saved." },
     });
     expect(container.querySelector("#save-btn")).not.toBeNull();
   });
@@ -102,38 +102,14 @@ describe("the files the worker keeps sessions in", () => {
 
 describe("saved sessions in this browser", () => {
   const document = { olit_session: 1, session: {}, entries: [] } as any;
-  /** Returns what the worker opens when launching save `id` from store `kind`. */
-  async function opened(kind: string, id: string) {
-    const worker = fakeWorker();
-    await mountOrbitBrowser(container, {
-      ...base,
-      createWorker: () => worker as unknown as Worker,
-      launch: async () => ({ saved: { id, document } }),
-      sessions: { kind, save: async () => id, savedState: () => {}, savedNote: "Saved." },
-    });
-    return worker.sent[0]?.request?.saved;
-  }
 
-  // A chat and a visualization can have the same id.
-  it("keys saves by store and id", async () => {
-    expect(await opened("chat", "f2db41e1fa331b3e")).toEqual({
-      id: "chat/f2db41e1fa331b3e",
-      document,
-    });
-    container.replaceChildren();
-    expect(await opened("visualization", "f2db41e1fa331b3e")).toEqual({
-      id: "visualization/f2db41e1fa331b3e",
-      document,
-    });
-  });
-
-  it("keys a new save by store and id", async () => {
+  it("notes a new save by its id", async () => {
     const worker = fakeWorker();
     await mountOrbitBrowser(container, {
       ...base,
       createWorker: () => worker as unknown as Worker,
       launch: async () => ({ historyId: "h1" }),
-      sessions: { kind: "chat", save: async () => "c1", savedState: () => {}, savedNote: "Saved." },
+      sessions: { save: async () => "c1", savedState: () => {}, savedNote: "Saved." },
     });
     worker.say({ type: "ready", galaxy: { connected: true } } as unknown as WorkerMessage);
     // Add a turn so there is something to save.
@@ -159,7 +135,7 @@ describe("saved sessions in this browser", () => {
       if (!found) throw new Error("not saved yet");
       return found;
     });
-    expect(saved.savedId).toBe("chat/c1");
+    expect(saved.savedId).toBe("c1");
   });
 
   it("offers the conversation as a download when it cannot be saved", async () => {
@@ -169,7 +145,6 @@ describe("saved sessions in this browser", () => {
       createWorker: () => worker as unknown as Worker,
       launch: async () => ({ historyId: "h1" }),
       sessions: {
-        kind: "chat",
         save: async () => {
           throw new Error("HTTP 400: This conversation is too large to save");
         },
@@ -269,7 +244,7 @@ describe("a save that Galaxy answers late", () => {
     });
 
   /** Mounts with a store whose first save waits for `finish`; later saves answer at once. */
-  async function slowSave(extra: { ready?: object } = {}) {
+  async function slowSave() {
     const worker = fakeWorker();
     const calls = {
       saves: [] as (string | undefined)[],
@@ -282,7 +257,6 @@ describe("a save that Galaxy answers late", () => {
       createWorker: () => worker as unknown as Worker,
       launch: async () => ({ historyId: "h1" }),
       sessions: {
-        kind: "chat",
         savedNote: "Saved.",
         save: (_document, id) => {
           calls.saves.push(id);
@@ -294,11 +268,7 @@ describe("a save that Galaxy answers late", () => {
         active: (id) => calls.active.push(id),
       },
     });
-    worker.say({
-      type: "ready",
-      galaxy: { connected: true },
-      ...extra.ready,
-    } as unknown as WorkerMessage);
+    worker.say({ type: "ready", galaxy: { connected: true } } as unknown as WorkerMessage);
     worker.say(snapshot("first question"));
     const save = container.querySelector<HTMLButtonElement>("#save-btn")!;
     save.click();
@@ -372,7 +342,6 @@ describe("a save that Galaxy answers late", () => {
       createWorker: () => worker as unknown as Worker,
       launch: async () => ({ saved: { id: "c1", document: exportedDocument as any } }),
       sessions: {
-        kind: "chat",
         save: async (_document, id) => (saves.push(id), "c2"),
         savedState: () => {},
         savedNote: "Saved.",
@@ -397,7 +366,7 @@ describe("a save that Galaxy answers late", () => {
       ...base,
       createWorker: () => worker as unknown as Worker,
       launch: async () => ({ historyId: "h1" }),
-      sessions: { kind: "chat", save: async () => "c1", savedState: () => {}, savedNote: "Saved." },
+      sessions: { save: async () => "c1", savedState: () => {}, savedNote: "Saved." },
     });
     worker.say({ type: "ready", galaxy: { connected: true } } as unknown as WorkerMessage);
     worker.say(snapshot("first question"));
@@ -408,12 +377,6 @@ describe("a save that Galaxy answers late", () => {
       expect(container.textContent).toContain("Could not save this conversation"),
     );
     expect(container.querySelector("#save-btn")!.textContent).toBe("Save");
-  });
-
-  it("is where a conversation this browser kept was saved", async () => {
-    const { calls } = await slowSave({ ready: { savedAs: "chat/c7" } });
-    expect(calls.active).toContain("c7");
-    expect(calls.saves).toEqual(["c7"]);
   });
 });
 

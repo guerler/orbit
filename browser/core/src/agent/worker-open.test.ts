@@ -62,7 +62,7 @@ it("starts the history afresh when a saved conversation cannot be opened", async
         ai_model: "m",
       },
       placement: {},
-      saved: { id: "chat/c1", document },
+      saved: { id: "c1", document },
     },
   } as unknown as PageMessage);
   for (let i = 0; i < 300 && !posted.some((m) => m.type === "ready"); i++) {
@@ -70,10 +70,8 @@ it("starts the history afresh when a saved conversation cannot be opened", async
   }
   const ready = posted.find((m) => m.type === "ready") as {
     savedProblem?: string;
-    savedAs?: string;
   };
   expect(ready.savedProblem).toBeTruthy();
-  expect(ready.savedAs).toBeUndefined();
   send({ type: "export", id: 1, title: "" } as PageMessage);
   for (let i = 0; i < 300 && !posted.some((m) => m.type === "reply"); i++) {
     await new Promise((resolve) => setTimeout(resolve, 10));

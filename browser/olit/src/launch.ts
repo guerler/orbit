@@ -51,7 +51,6 @@ export function shellOptions(
       return launch(galaxy, saves, request);
     },
     sessions: {
-      kind: store.kind,
       save: (document, id, signal) => saves!.save(document, id, signal),
       ...report,
       ...store.wording,

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseIncoming } from "../incoming";
+import { chats } from "../stores/chats";
 import { chatMode } from "./chat";
 
 const GALAXY = "https://galaxy.example";
@@ -27,13 +28,8 @@ vi.mock("@galaxyproject/orbit-browser", () => ({
 }));
 // Launch is tested in launch.test.ts; this covers the chat mode's inputs and messages.
 vi.mock("../launch", () => ({
-  shellOptions: (
-    _incoming: unknown,
-    store: { kind: string },
-    request: unknown,
-    report: unknown,
-  ) => ({
-    kind: store.kind,
+  shellOptions: (_incoming: unknown, store: unknown, request: unknown, report: unknown) => ({
+    store,
     request,
     report,
   }),
@@ -107,7 +103,7 @@ describe("chat mode", () => {
       question: undefined,
       datasetId: undefined,
     });
-    expect(plain.options.kind).toBe("chat");
+    expect(plain.options.store).toBe(chats);
   });
 
   it("listens before its first message, then reports saved and the shown chat as Charts messages", async () => {
