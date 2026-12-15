@@ -8,6 +8,15 @@ import { groupDatasets } from "./dataset-grouping";
 const ds = (name: string, i?: number) => ({ id: `id_${i ?? name}`, name });
 const names = (files: string[]) => files.map((f, i) => ds(f, i));
 const elementNames = (out: ReturnType<typeof groupDatasets>) => out.elements.map((e) => e.name);
+const pairsOf = (out: ReturnType<typeof groupDatasets>, files: string[]) => {
+  const file = (id: string) => files[Number(id.slice("id_".length))];
+  const pairs = new Map<string, Record<string, string>>();
+  for (const row of out.rows.filter((r) => r.mate)) {
+    const sample = row.identifiers.join("/");
+    pairs.set(sample, { ...pairs.get(sample), sample, [row.mate!]: file(row.dataset) });
+  }
+  return [...pairs.values()];
+};
 
 const SRA = [1, 2, 3].flatMap((n) => [1, 2].map((m) => `SRR100${n}_${m}.fastq.gz`));
 const ILLUMINA = [1, 2].flatMap((n) => [1, 2].map((m) => `sample${n}_R${m}_001.fastq.gz`));
@@ -40,7 +49,7 @@ describe("pairing", () => {
 
   it("points a flat element straight at the dataset", () => {
     const out = groupDatasets({ datasets: names(["s0.fastq.gz", "s1.fastq.gz"]) });
-    expect(out.elements[0]).toEqual({ name: "s0.fastq.gz", src: "hda", id: "id_0" });
+    expect(out.elements[0]).toEqual({ name: "s0", src: "hda", id: "id_0" });
   });
 
   it("does not mistake run numbers for mates", () => {
@@ -91,7 +100,7 @@ describe("pairing", () => {
   it("forces pairing past the majority rule with structure paired", () => {
     const out = groupDatasets({
       datasets: names(["a.fq", "b.fq", "c.fq", "s_1.fq", "s_2.fq"]),
-      structure: "paired",
+      structure: "list:paired",
     });
     expect(out.structure).toBe("list:paired");
     expect(elementNames(out)).toEqual(["s"]);
@@ -106,7 +115,7 @@ describe("pairing", () => {
 
   it("reports empty input as empty", () => {
     const out = groupDatasets({ datasets: [] });
-    expect(out.empty).toBe(true);
+    expect(out.rows).toEqual([]);
     expect(out.elements).toEqual([]);
   });
 });
@@ -121,7 +130,7 @@ describe("archive members", () => {
   it("lists a zip of single-end reads", () => {
     const out = groupDatasets({ datasets: names([0, 1, 2].map((n) => `reads/s${n}.fastq.gz`)) });
     expect(out.structure).toBe("list");
-    expect(elementNames(out)).toEqual(["s0.fastq.gz", "s1.fastq.gz", "s2.fastq.gz"]);
+    expect(elementNames(out)).toEqual(["s0", "s1", "s2"]);
   });
 
   it("keeps nested directories out of the identifiers", () => {
@@ -146,12 +155,12 @@ describe("scope", () => {
     });
     expect(out.out_of_scope).toEqual(["notes.txt"]);
     expect(out.unmatched).toEqual([]);
-    expect(out.items).toHaveLength(2);
+    expect(out.rows).toHaveLength(2);
   });
 
-  it("keeps unpaired datasets out of items so a datatype write reaches only the collection", () => {
+  it("keeps unpaired datasets out of the rows so a datatype write reaches only the collection", () => {
     const out = groupDatasets({ datasets: names(["s1_R1.fq.gz", "s1_R2.fq.gz", "s2_R1.fq.gz"]) });
-    expect(out.items.map((i) => i.id)).toEqual(["id_0", "id_1"]);
+    expect(out.rows.map((r) => r.dataset)).toEqual(["id_0", "id_1"]);
   });
 });
 
@@ -159,7 +168,7 @@ describe("evidence for pairing", () => {
   it("does not marry two unrelated assemblies into a pair", () => {
     const out = groupDatasets({ datasets: names(["assembly_1.fasta", "assembly_2.fasta"]) });
     expect(out.structure).toBe("list");
-    expect(elementNames(out)).toEqual(["assembly_1.fasta", "assembly_2.fasta"]);
+    expect(elementNames(out)).toEqual(["assembly_1", "assembly_2"]);
   });
 
   it("does not marry assemblies by datatype when the names look like reads", () => {
@@ -207,7 +216,7 @@ describe("evidence for pairing", () => {
 
   it("lets structure paired override the evidence rule", () => {
     expect(
-      groupDatasets({ datasets: names(["patient_1.fq", "patient_2.fq"]), structure: "paired" })
+      groupDatasets({ datasets: names(["patient_1.fq", "patient_2.fq"]), structure: "list:paired" })
         .structure,
     ).toBe("list:paired");
   });
@@ -236,7 +245,7 @@ describe("identifier collisions", () => {
   it("qualifies a flat list of colliding names by directory", () => {
     expect(
       elementNames(groupDatasets({ datasets: names(["A/notes.txt", "B/notes.txt"]) })),
-    ).toEqual(["A_notes.txt", "B_notes.txt"]);
+    ).toEqual(["A_notes", "B_notes"]);
   });
 
   it("keeps identifiers unique across every layout", () => {
@@ -283,18 +292,19 @@ describe("the caller-supplied pattern", () => {
   });
 
   it("names samples with a pattern that has no mate group and still pairs the mates", () => {
+    const files = [
+      "SRR000001_1.fastq.gz",
+      "SRR000001_2.fastq.gz",
+      "SRR000002_1.fastq.gz",
+      "SRR000002_2.fastq.gz",
+    ];
     const out = groupDatasets({
-      datasets: names([
-        "SRR000001_1.fastq.gz",
-        "SRR000001_2.fastq.gz",
-        "SRR000002_1.fastq.gz",
-        "SRR000002_2.fastq.gz",
-      ]),
+      datasets: names(files),
       sampleRegex: "(?<sample>SRR\\d+)_\\d\\.fastq\\.gz$",
     });
     expect(out.structure).toBe("list:paired");
     expect(elementNames(out)).toEqual(["SRR000001", "SRR000002"]);
-    expect(out.pairs[0]).toEqual({
+    expect(pairsOf(out, files)[0]).toEqual({
       sample: "SRR000001",
       forward: "SRR000001_1.fastq.gz",
       reverse: "SRR000001_2.fastq.gz",
@@ -339,7 +349,7 @@ describe("structure names", () => {
 
   it("refuses an unknown collection type rather than quietly flattening", () => {
     expect(() => groupDatasets({ datasets: [], structure: "nonsense" })).toThrow(
-      'collection_type must be "auto", "list" or "list:paired", not "nonsense"',
+      'collection_type "nonsense" is not one this builds from names',
     );
   });
 });
@@ -370,7 +380,7 @@ describe("Galaxy's auto_pairing_spec.yml", () => {
 describe("what a preview shows", () => {
   it("names each pair by its files", () => {
     const out = groupDatasets({ datasets: names(ILLUMINA) });
-    expect(out.pairs).toEqual([
+    expect(pairsOf(out, ILLUMINA)).toEqual([
       {
         sample: "sample1_001",
         forward: "sample1_R1_001.fastq.gz",
@@ -386,7 +396,7 @@ describe("what a preview shows", () => {
 
   it("says whether the structure was inferred or given", () => {
     expect(groupDatasets({ datasets: names(SRA) }).inferred).toBe(true);
-    expect(groupDatasets({ datasets: names(SRA), structure: "paired" }).inferred).toBe(false);
+    expect(groupDatasets({ datasets: names(SRA), structure: "list:paired" }).inferred).toBe(false);
   });
 
   it("keeps lanes and chunks apart rather than merging them", () => {
@@ -411,28 +421,78 @@ describe("what a preview shows", () => {
   });
 });
 
-describe("member datatypes", () => {
-  it("names the datatypes of the collection's members only", () => {
-    const out = groupDatasets({
-      datasets: [
-        { id: "a", name: "s_1.fastq.gz", extension: "fastqsanger.gz" },
-        { id: "b", name: "s_2.fastq.gz", extension: "fastqsanger.gz" },
-        { id: "c", name: "genome.fasta", extension: "fasta" },
-      ],
-    });
-    expect(out.structure).toBe("list:paired");
-    expect(out.datatypes).toEqual(["fastqsanger.gz"]);
-    expect(out.unmatched).toEqual(["genome.fasta"]);
+describe("names as Galaxy's builders give them", () => {
+  it("keeps the dots and hyphens of sample names", () => {
+    for (const sample of ["WT.rep1", "WT-rep1", "Sample A"]) {
+      const out = groupDatasets({
+        datasets: names([`${sample}_R1.fastq.gz`, `${sample}_R2.fastq.gz`]),
+      });
+      expect(elementNames(out)).toEqual([sample]);
+    }
   });
 
-  it("names every datatype a flat list mixes, as Galaxy's list builder warns", () => {
+  it("drops the dataset's own datatype from the name, however long", () => {
     const out = groupDatasets({
-      datasets: [
-        { id: "a", name: "a.fasta", extension: "fasta" },
-        { id: "b", name: "b.gff3", extension: "gff3" },
-      ],
+      datasets: ["HiC_1.fastqsanger.gz", "run.mzML"].map((name, i) => ({
+        id: `id_${i}`,
+        name,
+        extension: i ? "mzml" : "fastqsanger.gz",
+      })),
       structure: "list",
     });
-    expect(out.datatypes).toEqual(["fasta", "gff3"]);
+    expect(elementNames(out)).toEqual(["HiC_1", "run"]);
+  });
+
+  it("keeps a part of the name that is not an extension", () => {
+    const out = groupDatasets({
+      datasets: [{ id: "a", name: "WT.rep1", extension: "tabular" }],
+      structure: "list",
+    });
+    expect(elementNames(out)).toEqual(["WT.rep1"]);
+  });
+
+  it("keeps extensions where dropping them would make names collide", () => {
+    expect(elementNames(groupDatasets({ datasets: names(["a.fasta", "a.fastq"]) }))).toEqual([
+      "a.fasta",
+      "a.fastq",
+    ]);
+  });
+
+  it("weighs collisions among the collected datasets only", () => {
+    const out = groupDatasets({ datasets: names(["a.gff3", "a.fasta"]), include: "*.gff3" });
+    expect(elementNames(out)).toEqual(["a"]);
+  });
+});
+
+describe("mate markers", () => {
+  it("pairs forward with reverse of each run, not the two runs' forwards", () => {
+    const files = ["1", "2"].flatMap((run) =>
+      ["forward", "reverse"].map((word) => `HiC_${word}_${run}.fastqsanger.gz`),
+    );
+    const out = groupDatasets({ datasets: names(files) });
+    expect(out.structure).toBe("list:paired");
+    expect(pairsOf(out, files)).toEqual([
+      { sample: "HiC_1", forward: files[0], reverse: files[1] },
+      { sample: "HiC_2", forward: files[2], reverse: files[3] },
+    ]);
+  });
+});
+
+describe("element order", () => {
+  it("keeps the order of the datasets rather than sorting names", () => {
+    const samples = Array.from({ length: 11 }, (_, i) => `S${i + 1}`);
+    const paired = groupDatasets({
+      datasets: names(samples.flatMap((s) => [`${s}_R1.fastq.gz`, `${s}_R2.fastq.gz`])),
+    });
+    expect(elementNames(paired)).toEqual(samples);
+    const flat = groupDatasets({ datasets: names(["t2h.tabular", "t4h.tabular", "t12h.tabular"]) });
+    expect(elementNames(flat)).toEqual(["t2h", "t4h", "t12h"]);
+  });
+
+  it("places a pair where its first mate is", () => {
+    const out = groupDatasets({
+      datasets: names(["b_R2.fq", "a_R1.fq", "b_R1.fq", "a_R2.fq"]),
+    });
+    expect(elementNames(out)).toEqual(["b", "a"]);
   });
 });
