@@ -1622,7 +1622,7 @@
     "type": "function",
     "function": {
       "name": "build_collection",
-      "description": "Build a list or list:paired collection from datasets in a history, as Galaxy's collection builders do, pairing mates and naming samples from the file names; optionally set the datatype of its elements and tag it. Datasets left out stay as they are. With preview, report what it would build without writing anything. Use when the user asks to organize, group or collect datasets in a history, such as uploaded files or the contents of an unzipped archive, into a collection; not for filtering, relabeling or restructuring an existing collection, which Galaxy's collection tools do.",
+      "description": "Build a collection from datasets in a history: a list, a list of pairs, a single pair, pairs beside single reads, nested lists or a sample sheet. Without `elements` it pairs mates and names elements from the file names; with `elements` it places each dataset exactly as given. Call it with preview first: the preview lists the rows it would build in the form `elements` takes, so a wrong name, pair or order can be fixed by sending the complete rows back corrected. For organizing datasets into a new collection, not for changing an existing collection, which Galaxy's collection tools do.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -1631,10 +1631,11 @@
           },
           "name": {
             "default": "Collection",
+            "description": "The new collection's name.",
             "type": "string"
           },
           "dataset_ids": {
-            "description": "The visible datasets to build from, by id, as a selection in Galaxy's collection builders. Without it, every visible dataset matching `include` is considered.",
+            "description": "Build from these visible datasets only, in this order.",
             "type": "array",
             "items": {
               "type": "string"
@@ -1642,31 +1643,130 @@
           },
           "include": {
             "default": "*",
+            "description": "A glob over dataset names that limits which datasets are used, e.g. '*.fastq.gz'.",
             "type": "string"
           },
           "collection_type": {
             "default": "auto",
-            "description": "\"auto\" pairs on evidence, \"list:paired\" (or \"paired\") forces pairing, \"list\" forces a flat list.",
+            "description": "Galaxy's collection type: list, list:paired, paired (one pair), list:paired_or_unpaired, list:list, list:list:paired, or a sample_sheet type. \"auto\" builds a list of pairs where the names mark mates, otherwise a list.",
+            "type": "string"
+          },
+          "elements": {
+            "description": "The collection given row by row, one row per dataset, in element order. `identifiers` holds the element's name, one per list level for nested lists (['liver', 'L001']) and none for a single pair. `mate` is forward or reverse for paired data, or unpaired for a single-end element beside pairs. `tags` tag that element's dataset; `columns` gives its sample sheet values by column name. Every dataset to collect needs a row. Replaces dataset_ids, include and sample_regex.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "dataset": {
+                  "type": "string"
+                },
+                "identifiers": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "mate": {
+                  "type": "string",
+                  "enum": [
+                    "forward",
+                    "reverse",
+                    "unpaired"
+                  ]
+                },
+                "tags": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "columns": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "dataset",
+                "identifiers"
+              ]
+            }
+          },
+          "columns": {
+            "description": "Sample sheet columns; makes the collection a sample sheet whose rows in `elements` give the values. An element_identifier column names another element, such as a sample's control.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "string",
+                    "int",
+                    "float",
+                    "boolean",
+                    "element_identifier"
+                  ]
+                },
+                "optional": {
+                  "type": "boolean"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "restrictions": {
+                  "type": "array",
+                  "items": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "name",
+                "type"
+              ]
+            }
+          },
+          "sample_regex": {
+            "description": "A regex over dataset names for conventions the default naming misses: a `sample` group names the element, an optional `mate` group (1/2, R1/R2) pairs, and an optional `outer` group adds a list level, e.g. '(?P<outer>[^_]+)_S\\d+_(?P<sample>L\\d+)_R(?P<mate>[12])' for lanes per tissue. Datasets it does not match are left out when it has an `outer` group.",
             "type": "string"
           },
           "datatype": {
-            "description": "Galaxy's datatype for these files, e.g. 'fastqsanger.gz'. A compressed file keeps the compression in its datatype, so gzipped reads are 'fastqsanger.gz' and never 'fastqsanger'; setting the uncompressed name is refused.",
+            "description": "Datatype to set on every element first, e.g. 'fastqsanger.gz'; keep the compression in the name for compressed files.",
             "type": "string"
           },
           "tags": {
+            "description": "Tags for the collection itself.",
             "type": "array",
             "items": {
               "type": "string"
             }
           },
-          "preview": {
-            "default": false,
-            "description": "Report the collection type, pairs, unpaired files and ambiguities it would build, and write nothing.",
+          "hide_source_items": {
+            "default": true,
+            "description": "Hide the collected datasets in the history; false keeps them visible.",
             "type": "boolean"
           },
-          "sample_regex": {
-            "description": "Optional regex over each archive path naming a `sample` group and an optional `mate` group, e.g. '(?P<sample>[^/]+)/part(?P<mate>[12])'. Use it when the file names follow a convention this tool did not infer; read a few names first.",
-            "type": "string"
+          "preview": {
+            "default": false,
+            "description": "Report what would be built, including its rows, and write nothing.",
+            "type": "boolean"
           }
         },
         "required": [
