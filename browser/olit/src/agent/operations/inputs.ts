@@ -37,7 +37,7 @@ function placeholder(param: Json, types: Types): unknown {
   const spec = types[param.type] || {};
   const stores = spec.stores || {};
   if (stores.type === "object") {
-    return { "<from get_visualization_options>": true };
+    return { id: "<from get_visualization_options>" };
   }
   const fallback = resolvedDefault(param);
   if (fallback !== null) {

@@ -49,7 +49,7 @@ const IGV = {
   tracks: [{ name: "urlDataset", type: "data" }],
 };
 
-const ENTRY = { "<from get_visualization_options>": true };
+const ENTRY = { id: "<from get_visualization_options>" };
 
 describe("a visualization config template", () => {
   it("gives a scalar input a bare placeholder, not an entry", () => {
