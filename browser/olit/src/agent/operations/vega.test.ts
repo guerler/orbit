@@ -378,6 +378,24 @@ describe("what reaches the page", () => {
     expect(broken.problems.length).toBeGreaterThan(0);
   });
 
+  it("refuses a transform that is not a list", () => {
+    expect(built({ ...SCATTER, transform: { window: [] } }).refusal).toBe(
+      "`transform` has to be a list of transform steps.",
+    );
+  });
+
+  it("leaves a nested step that is not a list to vega-lite to reject", () => {
+    const window = { transform: [{ window: { op: "rank" } }] };
+    for (const spec of [
+      { ...SCATTER, ...window },
+      { layer: [{ ...SCATTER, transform: window }] },
+    ]) {
+      const { ready, refusal } = built(spec);
+      expect(refusal).toBeNull();
+      expect(vega.compiled(ready!).compiles).toBe(false);
+    }
+  });
+
   it("says a spec vega-lite fails on internally is not valid Vega-Lite", () => {
     const layered = { layer: [{ ...SCATTER, mark: { opacity: 0.5, point: true } }, SCATTER] };
     expect(vega.compiled(built(layered).ready!).problems).toEqual([
