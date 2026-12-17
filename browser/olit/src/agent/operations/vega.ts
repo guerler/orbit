@@ -136,7 +136,7 @@ function placeholder(data: unknown): boolean {
 function steps(node: unknown): Json[] {
   const out: Json[] = [];
   if (isObject(node)) {
-    for (const step of node.transform || []) {
+    for (const step of Array.isArray(node.transform) ? node.transform : []) {
       if (isObject(step)) {
         out.push(step);
       }
@@ -170,7 +170,7 @@ export function producedFields(node: unknown): Set<string> {
       }
     }
     for (const nested of ["aggregate", "joinaggregate", "window"]) {
-      for (const item of step[nested] || []) {
+      for (const item of Array.isArray(step[nested]) ? step[nested] : []) {
         if (isObject(item) && typeof item.as === "string") {
           made.add(item.as);
         }
@@ -243,6 +243,9 @@ export function build(
 ): { ready: Json | null; refusal: string | null } {
   if (!isObject(given) || !Object.keys(given).length) {
     return { ready: null, refusal: "`spec` has to be a Vega-Lite specification object." };
+  }
+  if ("transform" in given && !Array.isArray(given.transform)) {
+    return { ready: null, refusal: "`transform` has to be a list of transform steps." };
   }
   const outdated = selections(given);
   if (outdated.length) {
