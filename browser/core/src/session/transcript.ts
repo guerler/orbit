@@ -92,7 +92,8 @@ export class ChatView {
   }
 
   apply(events: readonly ChatEvent[]) {
-    let ended = false;
+    // The run that ended, which a follow-up starting in the same commit must not replace.
+    let ended: RunOutcome | undefined;
     for (const event of events) {
       if (event.type === "snapshot") {
         this.chat.clear();
@@ -114,7 +115,7 @@ export class ChatView {
         this.close();
         this.chat.hideThinking();
         this.hooks.busy(false);
-        ended = true;
+        ended = this.run;
       } else if (event.type === "unanswered") {
         const { reason, detail } = event;
         if (reason === "aborted") this.run.aborted = true;
@@ -141,7 +142,7 @@ export class ChatView {
         this.hooks.usage(usageTotals(Object.values(event.usage.models ?? {})));
       }
     }
-    if (ended) this.hooks.ended(this.run);
+    if (ended) this.hooks.ended(ended);
   }
 
   private stream(delta: string) {

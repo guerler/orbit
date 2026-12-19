@@ -105,6 +105,27 @@ describe("what the user sees of messages written for the model", () => {
   });
 });
 
+describe("a follow-up that starts as a run ends", () => {
+  it("reports how the ended run went, not the follow-up that just started", () => {
+    const { hooks, view: v } = view();
+    const answer = entry("pi.assistant", {
+      role: "assistant",
+      content: [{ type: "text", text: "Here is the tutorial." }],
+      stopReason: "stop",
+    });
+    v.apply([
+      { type: "run_start", inputs: [1] } as unknown as ChatEvent,
+      { type: "message_end", entry: answer } as ChatEvent,
+    ]);
+    v.apply([
+      { type: "run_end", inputs: [1] } as unknown as ChatEvent,
+      { type: "message_end", entry: user(`${FOLLOW_UP_MARK} A job finished.`) } as ChatEvent,
+      { type: "run_start", inputs: [2] } as unknown as ChatEvent,
+    ]);
+    expect(hooks.ended).toHaveBeenCalledWith(expect.objectContaining({ spoke: true }));
+  });
+});
+
 describe("a live run", () => {
   it("streams text and closes it once, when the answer lands", () => {
     const { chat, view: v } = view();
