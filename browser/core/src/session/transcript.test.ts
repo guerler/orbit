@@ -97,6 +97,13 @@ describe("what the user sees of messages written for the model", () => {
     expect(hooks.info).toHaveBeenCalledWith("Submitting the approved run.");
   });
 
+  it.each(["Orbit", "Loom"])("shows Orbit's check on a reply as a line (%s)", (name) => {
+    const { chat, hooks, view: v } = view();
+    v.apply([snapshot([user(`[${name} check] That plan was drafted without checking IWC.`)])]);
+    expect(chat.addUserMessage).not.toHaveBeenCalled();
+    expect(hooks.info).toHaveBeenCalledWith("Checking the reply before going on.");
+  });
+
   it("shows an automatic follow-up as a line, not as something the user wrote", () => {
     const { chat, hooks, view: v } = view();
     v.apply([snapshot([user(`${FOLLOW_UP_MARK} These runs reached a terminal state.`)])]);
