@@ -22,6 +22,7 @@ export function createConfirm(deps: ConfirmDeps) {
   const overlay = container.querySelector<HTMLElement>("#ext-overlay")!;
   const title = container.querySelector<HTMLElement>("#ext-title")!;
   const message = container.querySelector<HTMLElement>("#ext-message")!;
+  const detail = container.querySelector<HTMLElement>("#ext-detail")!;
   const accept = container.querySelector<HTMLButtonElement>("#ext-accept")!;
   const deny = container.querySelector<HTMLButtonElement>("#ext-deny")!;
 
@@ -37,7 +38,12 @@ export function createConfirm(deps: ConfirmDeps) {
     withdrawn = () => {},
   ) {
     title.textContent = request?.title || "Confirm";
-    message.textContent = request?.message || "";
+    const text: string = request?.message || "";
+    const multiline = text.includes("\n");
+    message.textContent = multiline ? "" : text;
+    detail.textContent = multiline ? text : "";
+    message.classList.toggle("hidden", multiline);
+    detail.classList.toggle("hidden", !multiline);
     accept.textContent = request?.accept || "Yes";
     deny.textContent = request?.deny || "No";
     overlay.classList.remove("hidden");
@@ -81,7 +87,10 @@ export function createConfirm(deps: ConfirmDeps) {
     if (shown?.id === PAGE) shown.close();
     open(confirmId, request, (approved) => {
       deps.respond(confirmId, approved);
-      deps.note(approved ? `Approved: ${request?.message || ""}` : "Declined.");
+      const message: string = request?.message || "";
+      deps.note(
+        approved ? (message.includes("\n") ? "Approved." : `Approved: ${message}`) : "Declined.",
+      );
     });
   }
 

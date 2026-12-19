@@ -6,6 +6,7 @@ function modal(signal?: AbortSignal) {
   const container = document.createElement("div");
   container.innerHTML =
     '<div id="ext-overlay" class="hidden"><div id="ext-title"></div><div id="ext-message"></div>' +
+    '<pre id="ext-detail" class="hidden"></pre>' +
     '<button id="ext-accept"></button><button id="ext-deny"></button></div>';
   const respond = vi.fn();
   const note = vi.fn();
@@ -33,6 +34,19 @@ describe("the confirmation modal", () => {
     document.body.appendChild($("#ext-overlay").parentElement!);
     confirm.show("1", { title: "Confirm", message: "Delete history h1" });
     expect(document.activeElement).toBe($("#ext-deny"));
+  });
+
+  it("shows a multi-line message as it is laid out, and notes the answer briefly", () => {
+    const { confirm, note, accept, $ } = modal();
+    confirm.show("1", {
+      title: "Approve prop-ab12cd?",
+      message: "Tool  volcanoplot\nInput  hda 1",
+    });
+    expect($("#ext-detail").textContent).toBe("Tool  volcanoplot\nInput  hda 1");
+    expect($("#ext-detail").classList.contains("hidden")).toBe(false);
+    expect($("#ext-message").classList.contains("hidden")).toBe(true);
+    accept();
+    expect(note).toHaveBeenCalledWith("Approved.");
   });
 
   it("takes down a confirmation the agent withdrew, without answering it", () => {

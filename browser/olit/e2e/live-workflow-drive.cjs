@@ -150,7 +150,7 @@ const readPage = async (p) => {
             await page.fill("#input", `/approve ${proposal}`);
             await page.click("#send-btn");
             if (await wait(() => !document.querySelector("#ext-overlay").classList.contains("hidden"), 30000)) {
-                asked = await page.evaluate(() => document.querySelector("#ext-message").textContent.slice(0, 80));
+                asked = await page.evaluate(() => document.querySelector("#ext-overlay .modal-body").textContent.slice(0, 80));
                 await page.click("#ext-accept");
             }
         });
