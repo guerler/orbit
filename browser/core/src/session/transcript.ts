@@ -7,7 +7,7 @@ import { artifactsOf, type Artifact } from "../artifacts/kinds";
 import { DEFAULT_BRAND, followUpMark, type Brand } from "../agent/brand";
 import type { ChatEvent } from "../agent/events";
 import { usageTotals } from "../agent/saved";
-import { ORBIT_FOLLOW_UP } from "./turns";
+import { ORBIT_APPROVAL, ORBIT_FOLLOW_UP } from "./turns";
 import { StreamedReply } from "./streamed-reply";
 
 export interface Chat {
@@ -45,6 +45,8 @@ export interface ViewHooks {
   failed(message: string): void;
   /** The user wrote a message, which answers whatever plan draft was open. */
   wrote(): void;
+  /** The model proposed a Galaxy run, live, for the user to approve. */
+  proposed(id: string): void;
 }
 
 /** Why pi-durable left a user's message unanswered, as the user should hear it. */

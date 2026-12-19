@@ -90,6 +90,13 @@ describe("what the user sees of messages written for the model", () => {
     expect(hooks.info).toHaveBeenCalledWith("Checking the Galaxy results that just landed.");
   });
 
+  it("shows the message /approve sends as a line", () => {
+    const { chat, hooks, view: v } = view();
+    v.apply([snapshot([user("[Orbit approval] The user approved prop-ab12cd. Submit it.")])]);
+    expect(chat.addUserMessage).not.toHaveBeenCalled();
+    expect(hooks.info).toHaveBeenCalledWith("Submitting the approved run.");
+  });
+
   it("shows an automatic follow-up as a line, not as something the user wrote", () => {
     const { chat, hooks, view: v } = view();
     v.apply([snapshot([user(`${FOLLOW_UP_MARK} These runs reached a terminal state.`)])]);
