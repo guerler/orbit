@@ -66,3 +66,12 @@
   color: var(--text);
   font-family: var(--font-sans);
 }
+
+/* Light from the first paint, before the shell puts the theme on the page. */
+:root:not([data-theme]) {
+  color-scheme: light;
+}
+
+:root:not([data-theme]) body {
+  background: #ffffff;
+}
