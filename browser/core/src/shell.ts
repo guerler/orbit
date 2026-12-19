@@ -520,7 +520,8 @@ export async function mountOrbitBrowser(
       } else if (message.type === "notice") {
         // What the brain said outside a turn: a slash command's answer, a progress or Galaxy note.
         if (message.level === "error") chat.addErrorMessage(message.text);
-        else info(message.text);
+        else
+          info(message.text).classList.toggle("notify-preformatted", message.text.includes("\n"));
       } else if (message.type === "recoverable") {
         // The browser kept nothing of a session here; the user says which, if any, this is.
         const line = info(

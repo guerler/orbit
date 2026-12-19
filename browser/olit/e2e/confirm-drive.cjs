@@ -79,7 +79,7 @@ async function ask(page, msg) {
     await p.screenshot({ path: `${OUT}/c1-modal.png` });
 
     if (asked) {
-        const headline = await p.evaluate(() => document.querySelector("#ext-message").textContent);
+        const headline = await p.evaluate(() => document.querySelector("#ext-overlay .modal-body").textContent);
         check(
             "the modal states the scope honestly",
             /entire history/i.test(headline) && /Recoverable/i.test(headline),

@@ -54,7 +54,7 @@ export const LAYOUT = `
       <div id="ext-overlay" class="modal-overlay hidden">
         <div class="modal">
           <div class="modal-header"><h2 id="ext-title">Request</h2></div>
-          <div class="modal-body"><div id="ext-message" class="ext-message"></div></div>
+          <div class="modal-body"><div id="ext-message" class="ext-message"></div><pre id="ext-detail" class="ext-detail hidden"></pre></div>
           <div class="modal-footer">
             <div class="modal-actions">
               <button id="ext-deny" class="plan-btn">No</button>
