@@ -32,7 +32,7 @@ function check(name, ok, detail) {
         .then(() => true).catch(() => false);
     check("the agent boots inside the frame", ready);
     const themed = await frame.locator("#messages").evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el).fontFamily]);
-    check("its text takes Galaxy's color and font", themed[0] === "rgb(44, 49, 67)" && themed[1].startsWith('"Atkinson Hyperlegible"'), themed.join(" / "));
+    check("its text takes Galaxy's color and font", themed[0] === "rgb(44, 49, 67)" && /^"?Atkinson Hyperlegible\b/.test(themed[1]), themed.join(" / "));
 
     await fetch(`${STUB}/__script?name=visualization`);
     await frame.locator("#input").fill("open the structure in a viewer");
