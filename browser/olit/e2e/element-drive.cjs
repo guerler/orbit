@@ -77,7 +77,7 @@ const ready = (page, ms = 120000) => until(async () => /Ready\./.test(await text
         JSON.stringify((await state(page)).reports.slice(-2)));
     check("one worker so far", (await state(page)).workers === 1, JSON.stringify(await state(page)));
     const themed = await page.locator("olit-plugin #messages").evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el).fontFamily]);
-    check("its text takes Galaxy's color and font in the shadow root", themed[0] === "rgb(44, 49, 67)" && themed[1].startsWith('"Atkinson Hyperlegible"'), themed.join(" / "));
+    check("its text takes Galaxy's color and font in the shadow root", themed[0] === "rgb(44, 49, 67)" && /^"?Atkinson Hyperlegible\b/.test(themed[1]), themed.join(" / "));
 
     await page.evaluate(() => document.getElementById("slot-b").appendChild(document.querySelector("olit-plugin")));
     await page.waitForTimeout(1000);
