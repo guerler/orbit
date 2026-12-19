@@ -171,13 +171,17 @@ describe("the flavor layers", () => {
 });
 
 describe("publishing a history", () => {
-  function gate(confirm: (title: string, message: string) => Promise<boolean>, hasUI = true) {
+  function gate(
+    confirm: (title: string, message: string) => Promise<boolean>,
+    hasUI = true,
+    model = "m",
+  ) {
     let handler!: (event: unknown, ctx: unknown) => Promise<{ block?: boolean; reason?: string }>;
     registerPublishGate({ on: (_event: string, h: typeof handler) => void (handler = h) } as never);
     const asked: string[] = [];
     const ctx = {
       hasUI,
-      model: { id: "m" },
+      model: { id: model },
       ui: {
         confirm: async (title: string, message: string) => {
           asked.push(message);
@@ -197,6 +201,12 @@ describe("publishing a history", () => {
     expect(asked).toEqual([
       "m wants to: Publish the entire history (h1): anyone can then see it and every dataset in it.\n\nContinue?",
     ]);
+  });
+
+  it("names the model generically when Galaxy chooses it", async () => {
+    const { asked, call } = gate(async () => true, true, "");
+    await call("update_history", { history_id: "h1", published: true });
+    expect(asked[0]).toMatch(/^The model wants to: Publish/);
   });
 
   it("refuses a publication the user declines", async () => {

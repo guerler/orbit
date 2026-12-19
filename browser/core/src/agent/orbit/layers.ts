@@ -128,7 +128,7 @@ export function registerPublishGate(api: ExtensionAPI): void {
     } else if (headline) {
       const proceed = await ctx.ui.confirm(
         "Confirm publishing a Galaxy history",
-        `${ctx.model?.id ?? "The model"} wants to: ${headline}\n\nContinue?`,
+        `${ctx.model?.id || "The model"} wants to: ${headline}\n\nContinue?`,
         { signal: ctx.signal },
       );
       if (ctx.signal?.aborted) {

@@ -103,7 +103,7 @@ export function registerExecGuard(pi: ExtensionAPI): void {
     if (result.category === "galaxy:destructive") {
       const proceed = await ctx.ui.confirm(
         "Confirm destructive Galaxy operation",
-        `${ctx.model?.id ?? "The model"} wants to: ${result.reason}\n\nContinue?`,
+        `${ctx.model?.id || "The model"} wants to: ${result.reason}\n\nContinue?`,
         {},
       );
       if (proceed) {
