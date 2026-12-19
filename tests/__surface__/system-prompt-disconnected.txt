@@ -1,4 +1,4 @@
-[first 450 lines shared with system-prompt-connected.txt]
+[first 455 lines shared with system-prompt-connected.txt]
 ## Galaxy connection: NOT CONNECTED
 
 No Galaxy credentials configured (`GALAXY_URL` / `GALAXY_API_KEY`).
