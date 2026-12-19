@@ -7,7 +7,7 @@ import { artifactsOf, type Artifact } from "../artifacts/kinds";
 import { DEFAULT_BRAND, followUpMark, type Brand } from "../agent/brand";
 import type { ChatEvent } from "../agent/events";
 import { usageTotals } from "../agent/saved";
-import { ORBIT_APPROVAL, ORBIT_FOLLOW_UP } from "./turns";
+import { ORBIT_APPROVAL, ORBIT_CHECK, ORBIT_FOLLOW_UP } from "./turns";
 import { StreamedReply } from "./streamed-reply";
 
 export interface Chat {
@@ -190,6 +190,8 @@ export class ChatView {
         this.hooks.info("Checking the Galaxy results that just landed.");
       } else if (ORBIT_APPROVAL.test(text)) {
         this.hooks.info("Submitting the approved run.");
+      } else if (ORBIT_CHECK.test(text)) {
+        this.hooks.info("Checking the reply before going on.");
       } else {
         this.turns += 1;
         this.hooks.wrote();
