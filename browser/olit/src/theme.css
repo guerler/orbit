@@ -1,0 +1,64 @@
+.olit {
+  --masthead: #f8f9fa;
+  --masthead-text: #2c3143;
+  --masthead-hover: #25537b;
+  --text-muted-on-masthead: #484a52;
+  --text-subtle-on-masthead: #484a52;
+
+  --bg: #ffffff;
+  --bg-surface: #ffffff;
+  --bg-deep: #f8f9fa;
+  --bg-hover: #f1f9fe;
+  --bg-chat: #ffffff;
+  --bg-artifact: #ffffff;
+  --bg-selected: #daecf8;
+
+  --text: #2c3143;
+  --text-bright: #191f33;
+  --text-dim: #484a52;
+
+  --accent-surface: #f1f9fe;
+  --accent-surface-border: #daecf8;
+  --accent-surface-text: #2c3143;
+  --accent: #25537b;
+  --accent-light: #25537b;
+  --accent-bg: rgba(37, 83, 123, 0.2);
+  --accent-hover: #191f33;
+  --galaxy-dark: #ffffff;
+
+  --user-message-bg: #f1f9fe;
+  --user-message-border: #daecf8;
+  --user-message-text: #2c3143;
+
+  --activity-bg: #f8f9fa;
+  --activity-border: #dee2e6;
+  --activity-shell-text: #2c3143;
+  --activity-header-button-text: #484a52;
+
+  --success: #006f50;
+  --success-bg: #f3fbf2;
+  --warning: #9b3a00;
+  --error: #e31a1e;
+  --error-bg: #fff3f3;
+  --danger-bg: #e31a1e;
+  --danger-bg-hover: #91081b;
+  --danger-border: #91081b;
+
+  --border: #c1c8d0;
+  --border-strong: #aab0b4;
+  --border-subtle: #dee2e6;
+  --radius: 0.25rem;
+  --font: Monaco, Menlo, Consolas, "Courier New", monospace;
+  --font-sans:
+    "Atkinson Hyperlegible", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+    "Helvetica Neue", Arial, sans-serif;
+
+  --footer-ctrl-radius: 0.25rem;
+  --footer-control-text: #484a52;
+  --footer-control-hover-text: #2c3143;
+  --footer-control-hover-bg: #dee2e6;
+  --footer-highlight: #25537b;
+  --footer-highlight-border: #25537b;
+  --footer-highlight-bg: #daecf8;
+  --footer-highlight-text: #2c3143;
+}

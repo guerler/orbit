@@ -83,6 +83,13 @@ describe("the olit-plugin element", () => {
     expect(mountings[0].mounting?.signal.aborted).toBe(false);
   });
 
+  it("themes its shadow root like Galaxy", async () => {
+    await load();
+    const el = document.body.appendChild(element({}));
+    expect(mountings[0].container.classList.contains("olit")).toBe(true);
+    expect(el.shadowRoot!.firstElementChild!.tagName).toBe("STYLE");
+  });
+
   it("ends when it is removed, also while it is still starting", async () => {
     await load();
     const el = document.body.appendChild(element({}));
@@ -101,7 +108,7 @@ describe("the olit-plugin element", () => {
     await nextTask();
     expect(mounted).toEqual(["visualization"]);
     expect(mountings[0].mounting?.signal.aborted).toBe(false);
-    expect(el.shadowRoot!.childElementCount).toBe(1);
+    expect(el.shadowRoot!.contains(mountings[0].container)).toBe(true);
   });
 
   it("starts again when it is put back after it ended", async () => {
