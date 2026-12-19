@@ -37,6 +37,7 @@ export class ChatPanel {
   private pendingBlockBreak = false;
   private toolCards = new Map<string, HTMLElement>();
   private scrollLocked = true;
+  private pinnedTop = 0;
   private thinkingEl: HTMLElement | null = null;
   private cwd = "";
   private promptCounter = 0;
@@ -75,7 +76,9 @@ export class ChatPanel {
 
     this.container.addEventListener("scroll", () => {
       const { scrollTop, scrollHeight, clientHeight } = this.container;
-      this.scrollLocked = scrollHeight - scrollTop - clientHeight < 40;
+      this.scrollLocked =
+        scrollHeight - scrollTop - clientHeight < 40 ||
+        (this.scrollLocked && scrollTop >= this.pinnedTop);
     });
 
     this.container.addEventListener("click", (e) => {
@@ -734,6 +737,7 @@ export class ChatPanel {
     if (this.scrollLocked) {
       requestAnimationFrame(() => {
         this.container.scrollTop = this.container.scrollHeight;
+        this.pinnedTop = this.container.scrollTop;
       });
     }
   }
