@@ -4,6 +4,8 @@ import { isDev } from "./launch";
 import { chatMode } from "./modes/chat";
 import type { OlitMode } from "./modes/mode";
 import { visualizationMode } from "./modes/visualization";
+import "./theme.css";
+import themeStyles from "./theme.css?inline";
 
 const MODES: Record<View, OlitMode> = {
   [VISUALIZATION_VIEW]: visualizationMode,
@@ -35,6 +37,7 @@ async function main() {
     if (import.meta.env.DEV && isDev()) {
       await seedDevIncoming(container);
     }
+    container.classList.add("olit");
     const incoming = parseIncoming(container, hostSearch());
     await MODES[incoming.view].mount(container, incoming);
   }
@@ -83,7 +86,10 @@ class OlitPlugin extends HTMLElement {
     root.addEventListener("focusin", (e) => (this.focused = e.target as HTMLElement), { signal });
     const container = document.createElement("div");
     container.id = "app";
-    root.replaceChildren(container);
+    container.className = "olit";
+    const theme = document.createElement("style");
+    theme.textContent = themeStyles;
+    root.replaceChildren(theme, container);
     const incoming = parseIncoming(this, window.location.search);
     MODES[incoming.view]
       .mount(container, incoming, { element: this, signal })
