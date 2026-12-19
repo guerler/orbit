@@ -202,6 +202,9 @@ export function readFields(node: unknown): Set<string> {
           found.add(asField(match[1] || match[2]));
         }
       }
+      if ((key === "fold" || key === "groupby") && Array.isArray(value)) {
+        value.filter((name) => typeof name === "string").forEach((name) => found.add(name));
+      }
       readFields(value).forEach((f) => found.add(f));
     }
   } else if (Array.isArray(node)) {

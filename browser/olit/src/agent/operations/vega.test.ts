@@ -230,6 +230,19 @@ describe("field names", () => {
     expect(built(spec).refusal).toBeNull();
   });
 
+  it.each(["fold", "groupby"])("checks the fields a %s names", (kind) => {
+    const spec = {
+      mark: "bar",
+      transform: [
+        kind === "fold"
+          ? { fold: ["col:3", "col:9"] }
+          : { aggregate: [{ op: "count", as: "n" }], groupby: ["col:9"] },
+      ],
+      encoding: {},
+    };
+    expect(built(spec).refusal).toContain('"col:9"');
+  });
+
   it("checks a field named only in a filter", () => {
     const spec = { mark: "point", transform: [{ filter: 'datum["nope"] > 1' }], encoding: {} };
     expect(built(spec).refusal).toContain('"nope"');
