@@ -45,8 +45,6 @@ export interface ViewHooks {
   failed(message: string): void;
   /** The user wrote a message, which answers whatever plan draft was open. */
   wrote(): void;
-  /** The model proposed a Galaxy run, live, for the user to approve. */
-  proposed(id: string): void;
 }
 
 /** Why pi-durable left a user's message unanswered, as the user should hear it. */
@@ -219,10 +217,6 @@ export class ChatView {
       this.chat.updateToolCard(message.toolCallId, message.isError ? "error" : "done", text);
       const made = artifactsOf([entry]);
       if (made.length && !this.restoring) this.hooks.artifacts(made, false);
-      const proposal = (message.details as { proposalId?: unknown } | undefined)?.proposalId;
-      if (message.toolName === "loom_propose" && typeof proposal === "string" && !this.restoring) {
-        this.hooks.proposed(proposal);
-      }
     }
   }
 }
