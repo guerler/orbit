@@ -36,6 +36,7 @@ function view() {
     retried: vi.fn(),
     failed: vi.fn(),
     wrote: vi.fn(),
+    proposed: vi.fn(),
   };
   return { chat, hooks, view: new ChatView(chat, hooks) };
 }
@@ -102,6 +103,31 @@ describe("what the user sees of messages written for the model", () => {
     v.apply([snapshot([user(`${FOLLOW_UP_MARK} These runs reached a terminal state.`)])]);
     expect(chat.addUserMessage).not.toHaveBeenCalled();
     expect(hooks.info).toHaveBeenCalledWith("Checking the Galaxy results that just landed.");
+  });
+});
+
+describe("a proposed Galaxy run", () => {
+  const proposed = () =>
+    entry("pi.tool-result", {
+      role: "toolResult",
+      toolCallId: "c1",
+      toolName: "loom_propose",
+      content: [{ type: "text", text: "Proposed prop-ab12cd." }],
+      details: { proposalId: "prop-ab12cd" },
+      isError: false,
+      timestamp: 0,
+    });
+
+  it("is offered for approval when it is proposed live", () => {
+    const { hooks, view: v } = view();
+    v.apply([{ type: "message_end", entry: proposed() } as ChatEvent]);
+    expect(hooks.proposed).toHaveBeenCalledWith("prop-ab12cd");
+  });
+
+  it("is not offered again when the conversation is restored", () => {
+    const { hooks, view: v } = view();
+    v.apply([snapshot([proposed()])]);
+    expect(hooks.proposed).not.toHaveBeenCalled();
   });
 });
 

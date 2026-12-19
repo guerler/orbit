@@ -430,6 +430,7 @@ describe("a compacted conversation, as the page draws it", () => {
       retried: ignore,
       failed: ignore,
       wrote: ignore,
+      proposed: ignore,
     };
     return { shown, charts, view: new ChatView(chat, hooks) };
   }

@@ -189,6 +189,8 @@ export class ChatView {
       const text = textOf(message);
       if (text.startsWith(followUpMark(this.brand)) || ORBIT_FOLLOW_UP.test(text)) {
         this.hooks.info("Checking the Galaxy results that just landed.");
+      } else if (ORBIT_APPROVAL.test(text)) {
+        this.hooks.info("Submitting the approved run.");
       } else {
         this.turns += 1;
         this.hooks.wrote();
@@ -216,6 +218,10 @@ export class ChatView {
       this.chat.updateToolCard(message.toolCallId, message.isError ? "error" : "done", text);
       const made = artifactsOf([entry]);
       if (made.length && !this.restoring) this.hooks.artifacts(made, false);
+      const proposal = (message.details as { proposalId?: unknown } | undefined)?.proposalId;
+      if (message.toolName === "loom_propose" && typeof proposal === "string" && !this.restoring) {
+        this.hooks.proposed(proposal);
+      }
     }
   }
 }

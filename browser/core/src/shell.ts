@@ -350,10 +350,33 @@ export async function mountOrbitBrowser(
     refreshControls();
   }
 
+  /** Proposals the model made in the current run, offered for approval once it ends. */
+  const proposals: string[] = [];
+
+  /** An Approve button that sends `/approve <id>` as if the user typed it. */
+  function offerApproval(id: string) {
+    const line = info(`${id} is waiting for your approval.`);
+    const choices = document.createElement("div");
+    choices.className = "launch-choices";
+    const button = document.createElement("button");
+    button.className = "plan-btn primary";
+    button.textContent = `Approve ${id}`;
+    button.addEventListener("click", () => {
+      if (!busy) {
+        button.disabled = true;
+        el.input.value = `/approve ${id}`;
+        submit();
+      }
+    });
+    choices.append(button);
+    line.append(choices);
+  }
+
   /** Exactly one explanation for a quiet ending, most specific first. */
   function ended(outcome: RunOutcome) {
     if (outcome.error) console.error(`[${brand.id}] run failed`, outcome.error);
     say(outcomeNotice(outcome));
+    proposals.splice(0).forEach(offerApproval);
     if (el.save && !saving) el.save.textContent = "Save";
     reportSaved(false);
     refreshControls();
@@ -393,6 +416,7 @@ export async function mountOrbitBrowser(
       retry: (errorMessage, at, attempt) => retryNotice.start(errorMessage, at, attempt),
       failed: (message) => chat.addErrorMessage(message),
       wrote: () => settlePlanDrafts(el.messages),
+      proposed: (id) => proposals.push(id),
       retried: () => retryNotice.stop(),
     },
     brand,
