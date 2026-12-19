@@ -8,6 +8,9 @@ import { EMPTY_COMPLETION_NUDGE, EMPTY_REPLY } from "../agent/markers";
  */
 export const ORBIT_FOLLOW_UP = /^\[(?:Orbit|Loom) automatic Galaxy follow-up\]/;
 
+/** What `/approve` sends the agent once the user approved a proposal. */
+export const ORBIT_APPROVAL = /^\[Orbit approval\]/;
+
 /** A message's text: the typed string, or the text blocks of a reply or result. */
 export function textOf(message: { content?: unknown }): string {
   let text = "";
@@ -29,7 +32,8 @@ export function questionOf(message: Message, brand: Brand): string | undefined {
     text === EMPTY_REPLY ||
     text === EMPTY_COMPLETION_NUDGE ||
     text.startsWith(followUpMark(brand)) ||
-    ORBIT_FOLLOW_UP.test(text);
+    ORBIT_FOLLOW_UP.test(text) ||
+    ORBIT_APPROVAL.test(text);
   return text && !own ? text : undefined;
 }
 
