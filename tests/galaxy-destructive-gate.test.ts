@@ -54,7 +54,8 @@ function gate(
     hasUI = true,
     answer = true,
     signal,
-  }: { hasUI?: boolean; answer?: boolean; signal?: AbortSignal } = {},
+    model = "test-model",
+  }: { hasUI?: boolean; answer?: boolean; signal?: AbortSignal; model?: string } = {},
 ) {
   const handlers: Handler[] = [];
   registerGalaxyDestructiveGate(
@@ -64,7 +65,7 @@ function gate(
   );
   expect(handlers).toHaveLength(1);
   const confirm = vi.fn(async (_title: string, _message: string, _opts?: object) => answer);
-  const ctx = { hasUI, signal, ui: { confirm }, model: { id: "test-model" } };
+  const ctx = { hasUI, signal, ui: { confirm }, model: { id: model } };
   const call = (toolName: string, input: Record<string, unknown>) =>
     handlers[0]({ toolName, input }, ctx) as Promise<{ block: true; reason: string } | undefined>;
   return { call, confirm };
@@ -97,6 +98,12 @@ describe("the bare-path destructive confirm", () => {
         }),
       }),
     ]);
+  });
+
+  it("names the model generically when its id is empty", async () => {
+    const { call, confirm } = gate(true, { model: "" });
+    await call("update_history", { history_id: "h1", deleted: true });
+    expect(confirm.mock.calls[0][1]).toMatch(/^The model wants to: Mark the entire history/);
   });
 
   it("asks with the purge headline (handler-level: galaxy-ops has no purged parameter)", async () => {

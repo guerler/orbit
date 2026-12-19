@@ -92,7 +92,7 @@ export function registerGalaxyDestructiveGate(
     }
     const proceed = await ctx.ui.confirm(
       "Confirm destructive Galaxy operation",
-      `${ctx.model?.id ?? "The model"} wants to: ${headline}\n\nContinue?`,
+      `${ctx.model?.id || "The model"} wants to: ${headline}\n\nContinue?`,
       // Without the turn's signal an interrupted turn leaves the ask open, and a durable host
       // closing the harness waits on it forever instead of pausing to ask again on resume.
       { signal: ctx.signal },
