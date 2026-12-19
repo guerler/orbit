@@ -1274,6 +1274,11 @@ body.platform-darwin #files-title {
   margin-bottom: 8px;
 }
 
+/* A long URL, which may carry non-breaking hyphens, wraps instead of widening the chat. */
+.message.assistant a {
+  overflow-wrap: anywhere;
+}
+
 .message.assistant p:last-child {
   margin-bottom: 0;
 }
