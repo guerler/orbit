@@ -404,6 +404,11 @@ An invocation's internal workflow_id is not a stored_workflow_id; resolve the
 stored workflow before linking it. Do not substitute dataset UUIDs, collection
 element IDs, or numeric history item numbers for HDA/HDCA IDs.
 
+These routes open Galaxy's pages for an artifact; they are not images. To show
+an image dataset, use /api/datasets/{dataset_id}/display?preview=True as the
+image URL, or in a Galaxy page the directive
+history_dataset_as_image(history_dataset_id={dataset_id}) in a ```galaxy block.
+
 Keep machine-readable IDs in orbit-galaxy-page, orbit-invocation, and orbit-job YAML blocks unchanged. Add readable Markdown links in the surrounding notebook
 prose so the durable record is useful in other Markdown viewers too. Empty slugs,
 timestamps, and non-artifact metadata are plain text, not invented links.
