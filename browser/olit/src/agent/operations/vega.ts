@@ -14,12 +14,6 @@ const displayUrl = (datasetId: string, root: string) =>
 /** The one state in which a dataset's content is final. */
 const READABLE = "ok";
 
-/** Output names a transform uses when given no explicit `as`. */
-const TRANSFORM_DEFAULTS: Record<string, string[]> = {
-  density: ["value", "density"],
-  quantile: ["prob", "value"],
-  fold: ["key", "value"],
-};
 /** Transforms whose output columns come from the data. */
 const OPAQUE_TRANSFORMS = ["pivot", "flatten"];
 
@@ -154,34 +148,114 @@ function steps(node: unknown): Json[] {
   return out;
 }
 
-/** Names a transform creates, which the file itself does not contain. */
-export function producedFields(node: unknown): Set<string> {
-  const made = new Set<string>();
-  for (const step of steps(node)) {
-    const alias = step.as;
-    if (typeof alias === "string") {
-      made.add(alias);
-    } else if (Array.isArray(alias)) {
-      alias.filter((a) => typeof a === "string").forEach((a) => made.add(a));
-    }
-    for (const [kind, defaults] of Object.entries(TRANSFORM_DEFAULTS)) {
-      if (kind in step && !("as" in step)) {
-        defaults.forEach((d) => made.add(d));
+const strings = (value: unknown): string[] =>
+  (Array.isArray(value) ? value : [value]).filter((v): v is string => typeof v === "string");
+
+/** The names `aggregate`, `joinaggregate` or `window` items take, `op_field` when not given. */
+const opNames = (items: unknown): string[] =>
+  (Array.isArray(items) ? items : [])
+    .filter(isObject)
+    .map((item) =>
+      typeof item.as === "string"
+        ? item.as
+        : typeof item.field === "string"
+          ? `${item.op}_${columnOf(item.field)}`
+          : String(item.op),
+    );
+
+/** The names a transform's `as` gives by position, its defaults where `as` names fewer. */
+const named = (step: Json, defaults: string[]): string[] =>
+  defaults.map((name, i) => strings(step.as)[i] ?? name);
+
+/** Both edges of a `bin` or `timeUnit`, `as` and `as_end` when `as` names one. */
+const edges = (step: Json): string[] =>
+  typeof step.as === "string" ? [step.as, `${step.as}_end`] : strings(step.as);
+
+/** The names each transform leaves, and whether they replace the columns before it. */
+const OUTPUTS: Record<string, (step: Json) => { names: string[]; replaces?: true }> = {
+  density: (step) => ({
+    names: [...strings(step.groupby), ...named(step, ["value", "density"])],
+    replaces: true,
+  }),
+  quantile: (step) => ({
+    names: [...strings(step.groupby), ...named(step, ["prob", "value"])],
+    replaces: true,
+  }),
+  regression: (step) => ({
+    names: step.params
+      ? ["keys", "coef", "rSquared"]
+      : [...strings(step.groupby), ...named(step, strings([step.on, step.regression]))],
+    replaces: true,
+  }),
+  loess: (step) => ({
+    names: [...strings(step.groupby), ...named(step, strings([step.on, step.loess]))],
+    replaces: true,
+  }),
+  aggregate: (step) => ({
+    names: [...strings(step.groupby), ...opNames(step.aggregate)],
+    replaces: true,
+  }),
+  joinaggregate: (step) => ({ names: opNames(step.joinaggregate) }),
+  window: (step) => ({ names: opNames(step.window) }),
+  fold: (step) => ({ names: named(step, ["key", "value"]) }),
+  bin: (step) => ({ names: edges(step) }),
+  timeUnit: (step) => ({ names: edges(step) }),
+};
+
+type Unavailable = { field: string; dropped?: { by: string; left: string[] } };
+
+/**
+ * Fields read where the columns at that point do not hold them, following each view's transforms
+ * in order from its parent's columns, and the names the view and its layers reach. A layered
+ * view's own encoding is checked against what it or any of its layers reaches.
+ */
+function unavailable(
+  node: unknown,
+  columns: Set<string>,
+  dropped = new Map<string, { by: string; left: string[] }>(),
+): { found: Unavailable[]; reach: Set<string> } {
+  const found: Unavailable[] = [];
+  const here = new Set(columns);
+  const lost = new Map(dropped);
+  const check = (value: unknown, names: Set<string>) => {
+    for (const field of readFields(value)) {
+      const column = readsAsPath(field) ? field : columnOf(field);
+      if (!names.has(column)) {
+        found.push({ field, dropped: lost.get(column) });
       }
     }
-    for (const nested of ["aggregate", "joinaggregate", "window"]) {
-      for (const item of Array.isArray(step[nested]) ? step[nested] : []) {
-        if (isObject(item) && typeof item.as === "string") {
-          made.add(item.as);
-        }
+  };
+  const reach = new Set<string>();
+  if (isObject(node)) {
+    for (const step of Array.isArray(node.transform) ? node.transform.filter(isObject) : []) {
+      check(step, here);
+      const kind = Object.keys(OUTPUTS).find((k) => k in step);
+      const { names, replaces } = kind ? OUTPUTS[kind](step) : { names: strings(step.as) };
+      if (kind && replaces) {
+        here.forEach((c) => !names.includes(c) && lost.set(c, { by: kind, left: names }));
+        here.clear();
       }
+      names.forEach((c) => {
+        here.add(c);
+        lost.delete(c);
+      });
     }
-    if ("bin" in step && typeof step.field === "string") {
-      made.add(`${columnOf(step.field)}_start`);
-      made.add(`${columnOf(step.field)}_end`);
+    const { transform: _, encoding, layer, concat, hconcat, vconcat, spec, ...rest } = node;
+    check(rest, here);
+    here.forEach((c) => reach.add(c));
+    for (const child of Array.isArray(layer) ? layer : []) {
+      const inner = unavailable(child, here, lost);
+      found.push(...inner.found);
+      inner.reach.forEach((c) => reach.add(c));
+    }
+    check(encoding, reach);
+    for (const child of [concat, hconcat, vconcat, [spec]].flatMap((v) =>
+      Array.isArray(v) ? v : [],
+    )) {
+      found.push(...unavailable(child, here, lost).found);
     }
   }
-  return made;
+  return { found, reach };
 }
 
 /** Whether a transform makes the readable field names unknowable. */
@@ -189,7 +263,10 @@ export function namesAreOpaque(spec: unknown): boolean {
   return steps(spec).some((step) => OPAQUE_TRANSFORMS.some((kind) => kind in step));
 }
 
-/** Every field name a spec reads, from `field` entries and from filter expressions. */
+/**
+ * Every field name a spec reads, from `field` entries, `fold` and `groupby` lists and filter
+ * expressions; a transform's own operand, such as `density` or `on`, is not read here.
+ */
 export function readFields(node: unknown): Set<string> {
   const found = new Set<string>();
   if (isObject(node)) {
@@ -201,6 +278,9 @@ export function readFields(node: unknown): Set<string> {
         for (const match of value.matchAll(DATUM)) {
           found.add(asField(match[1] || match[2]));
         }
+      }
+      if ((key === "fold" || key === "groupby") && Array.isArray(value)) {
+        value.filter((name) => typeof name === "string").forEach((name) => found.add(name));
       }
       readFields(value).forEach((f) => found.add(f));
     }
@@ -275,11 +355,10 @@ export function build(
   }
   const available = tables.columnNames(details);
   if (!namesAreOpaque(spec)) {
-    const produced = producedFields(spec);
-    const known = (name: string) => available.includes(name) || produced.has(name);
     const read = [...readFields(spec)].sort();
     const paths = read.filter(readsAsPath);
-    const unknown = read.filter((f) => !known(paths.includes(f) ? f : columnOf(f)));
+    const missing = unavailable(spec, new Set(available)).found;
+    const unknown = [...new Set(missing.filter((m) => !m.dropped).map((m) => m.field))].sort();
     if (unknown.length) {
       return {
         ready: null,
@@ -287,6 +366,21 @@ export function build(
           `the spec reads ${unknown.map(quote).join(", ")}, which this dataset does ` +
           `not hold. Its columns are ${available.map(quote).join(", ")}.`,
       };
+    }
+    const replaced = [
+      ...new Set(
+        missing.flatMap(({ field, dropped }) =>
+          dropped
+            ? [
+                `the spec reads ${quote(field)} after the ${dropped.by} transform, which leaves ` +
+                  `only ${dropped.left.map(quote).join(", ")}`,
+              ]
+            : [],
+        ),
+      ),
+    ];
+    if (replaced.length) {
+      return { ready: null, refusal: `${replaced.join("; ")}. Read those names instead.` };
     }
     if (paths.length) {
       return {

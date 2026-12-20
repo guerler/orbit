@@ -221,13 +221,146 @@ describe("field names", () => {
     expect(built(spec).refusal).toBeNull();
   });
 
-  it("names both edges of a bin transform", () => {
+  it.each([
+    [{ bin: true, field: "col:3", as: "b" }, ["b", "b_end", "col:3"], "col:3_start"],
+    [{ timeUnit: "month", field: "col:1", as: "m" }, ["m", "m_end"], "m_start"],
+    [{ bin: true, field: "col:3", as: ["lo", "hi"] }, ["lo", "hi"], "lo_end"],
+  ])("names both edges of %j", (step, names, absent) => {
+    const reading = (field: string) => ({
+      mark: "bar",
+      transform: [step],
+      encoding: { x: { field, type: "quantitative" } },
+    });
+    names.forEach((field) => expect(built(reading(field)).refusal).toBeNull());
+    expect(built(reading(absent)).refusal).toContain("does not hold");
+  });
+
+  it.each([
+    [
+      { aggregate: [{ op: "mean", field: "col:3" }, { op: "count" }], groupby: ["col:1"] },
+      ["mean_col:3", "count"],
+    ],
+    [{ joinaggregate: [{ op: "max", field: "col:3" }] }, ["max_col:3", "col:2"]],
+    [{ window: [{ op: "rank" }, { op: "sum", field: "col:3" }] }, ["rank", "sum_col:3", "col:2"]],
+    [{ regression: "col:3", on: "col:4", params: true, groupby: ["col:1"] }, ["coef", "rSquared"]],
+  ])("accepts the names %j leaves without an `as`", (step, names) => {
+    for (const field of names) {
+      const spec = {
+        mark: "point",
+        transform: [step],
+        encoding: { x: { field, type: "quantitative" } },
+      };
+      expect(built(spec).refusal).toBeNull();
+    }
+  });
+
+  it.each(["fold", "groupby"])("checks the fields a %s names", (kind) => {
     const spec = {
       mark: "bar",
-      transform: [{ bin: true, field: "col:3", as: "b" }],
-      encoding: { x: { field: "col:3_start", type: "quantitative" } },
+      transform: [
+        kind === "fold"
+          ? { fold: ["col:3", "col:9"] }
+          : { aggregate: [{ op: "count", as: "n" }], groupby: ["col:9"] },
+      ],
+      encoding: {},
     };
-    expect(built(spec).refusal).toBeNull();
+    expect(built(spec).refusal).toContain('"col:9"');
+  });
+
+  it("refuses a column a transform dropped and names what it left", () => {
+    const spec = {
+      mark: "area",
+      transform: [{ density: "col:3", bandwidth: 5 }],
+      encoding: {
+        x: { field: "col:3", type: "quantitative" },
+        y: { field: "density", type: "quantitative" },
+      },
+    };
+    expect(built(spec).refusal).toBe(
+      'the spec reads "col:3" after the density transform, which leaves only "value", ' +
+        '"density". Read those names instead.',
+    );
+  });
+
+  it.each([
+    [{ density: "col:3", groupby: ["col:1"] }, ["col:1", "value", "density"]],
+    [{ density: "col:3", as: ["v", "d"] }, ["v", "d"]],
+    [{ quantile: "col:3", groupby: ["col:1"], as: ["p", "q"] }, ["col:1", "p", "q"]],
+    [{ regression: "col:3", on: "col:4" }, ["col:4", "col:3"]],
+    [{ regression: "col:3", on: "col:4", as: ["u", "w"] }, ["u", "w"]],
+    [{ regression: "col:3", on: "col:4", params: true, groupby: ["col:1"] }, ["keys", "coef"]],
+    [{ loess: "col:3", on: "col:4", groupby: ["col:1"] }, ["col:1", "col:4", "col:3"]],
+    [{ loess: "col:3", on: "col:4", as: ["smooth"] }, ["smooth", "col:3"]],
+    [
+      { aggregate: [{ op: "mean", field: "col:3", as: "avg" }], groupby: ["col:1"] },
+      ["col:1", "avg"],
+    ],
+  ])("accepts what %j leaves and refuses a column it drops", (step, left) => {
+    const reading = (field: string) => ({
+      mark: "point",
+      transform: [step],
+      encoding: { x: { field, type: "quantitative" } },
+    });
+    left.forEach((field) => expect(built(reading(field)).refusal).toBeNull());
+    expect(built(reading("col:2")).refusal).toContain('reads "col:2" after the');
+  });
+
+  it("follows the transforms in order", () => {
+    const reading = (transform: unknown[]) => ({
+      mark: "point",
+      transform,
+      encoding: { x: { field: "col:3", type: "quantitative" } },
+    });
+    const aggregate = { aggregate: [{ op: "count", as: "n" }], groupby: ["col:1"] };
+    expect(built(reading([aggregate, { calculate: "1", as: "col:3" }])).refusal).toBeNull();
+    expect(built(reading([{ calculate: "1", as: "col:3" }, aggregate])).refusal).toContain(
+      'reads "col:3" after the aggregate transform',
+    );
+    expect(
+      built(reading([{ filter: "datum.r < 3" }, { window: [{ op: "rank", as: "r" }] }])).refusal,
+    ).toContain('reads "r", which this dataset does not hold');
+    expect(
+      built(reading([{ density: "col:3" }, { filter: "datum['col:2'] > 1" }])).refusal,
+    ).toContain('reads "col:2" after the density transform');
+  });
+
+  it("starts each layer and concatenated view from its parent's columns", () => {
+    const view = (field: string, transform: unknown[] = []) => ({
+      mark: "point",
+      transform,
+      encoding: { x: { field, type: "quantitative" } },
+    });
+    const top = [{ density: "col:3" }];
+    expect(built({ transform: top, layer: [view("value")] }).refusal).toBeNull();
+    expect(built({ transform: top, hconcat: [view("value")] }).refusal).toBeNull();
+    expect(built({ transform: top, layer: [view("value"), view("col:1")] }).refusal).toContain(
+      'reads "col:1" after the density transform',
+    );
+    expect(built({ layer: [view("value", top), view("col:1")] }).refusal).toBeNull();
+    expect(built({ layer: [view("col:1", top), view("value")] }).refusal).toContain(
+      'reads "value", which this dataset does not hold',
+    );
+  });
+
+  it("checks a parent's encoding against the columns it or any of its layers reaches", () => {
+    const spec = (field: string, transform: unknown[] = []) => ({
+      transform,
+      encoding: { x: { field, type: "quantitative" }, tooltip: [{ field: "col:2" }] },
+      layer: [
+        { mark: "area", transform: [{ density: "col:3" }] },
+        {
+          mark: "rule",
+          transform: [{ aggregate: [{ op: "max", field: "col:3", as: "top" }] }],
+          encoding: { x: { field: "top", type: "quantitative" } },
+        },
+      ],
+    });
+    expect(built(spec("value")).refusal).toBeNull();
+    expect(built(spec("col:3")).refusal).toBeNull();
+    expect(built(spec("nowhere")).refusal).toContain('reads "nowhere", which this dataset');
+    expect(built(spec("value", [{ density: "col:3" }])).refusal).toContain(
+      'reads "col:2" after the density transform',
+    );
   });
 
   it("checks a field named only in a filter", () => {
@@ -243,6 +376,58 @@ describe("field names", () => {
     };
     expect(built(spec).refusal).toBeNull();
   });
+});
+
+describe("a column a transform dropped, as Vega draws it", () => {
+  const rows = Array.from({ length: 40 }, (_, i) => ({
+    Transaction_date: `2020-01-${(i % 28) + 1}`,
+    Product: i % 2 ? "a" : "b",
+    Price: (i * 7) % 31,
+    Country: i % 3 ? "x" : "y",
+  }));
+  const placesX = async (spec: Record<string, unknown>) => {
+    const full = { ...spec, data: { values: rows } } as TopLevelSpec;
+    const view = new View(parse(compile(full).spec), { renderer: "none" });
+    try {
+      await view.runAsync();
+      type Node = { role?: string; marktype?: string; items?: Node[]; x?: number };
+      const placed = (node: Node): boolean =>
+        (node.items ?? []).some(
+          (item) =>
+            (node.role === "mark" && node.marktype !== "group" && Number.isFinite(item.x)) ||
+            placed(item),
+        );
+      return placed((view.scenegraph() as unknown as { root: Node }).root);
+    } finally {
+      view.finalize();
+    }
+  };
+  const view = (transform: unknown[], field: string) => ({
+    mark: "point",
+    transform,
+    encoding: { x: { field, type: "quantitative" }, y: { value: 0 } },
+  });
+
+  it.each([
+    [[{ density: "Price" }], "Price", "value"],
+    [[{ quantile: "Price", groupby: ["Product"] }], "Price", "prob"],
+    [[{ regression: "Price", on: "Price", as: ["u", "w"] }], "Price", "u"],
+    [[{ regression: "Price", on: "Price", params: true }], "Price", "rSquared"],
+    [[{ loess: "Price", on: "Price" }], "Country", "Price"],
+    [
+      [{ aggregate: [{ op: "mean", field: "Price" }], groupby: ["Product"] }],
+      "Price",
+      "mean_Price",
+    ],
+  ])(
+    "after %j, refuses what draws nothing and accepts what draws",
+    async (transform, gone, left) => {
+      expect(built(view(transform, gone), CSV).refusal).toContain(`reads "${gone}" after the`);
+      expect(await placesX(view(transform, gone))).toBe(false);
+      expect(built(view(transform, left), CSV).refusal).toBeNull();
+      expect(await placesX(view(transform, left))).toBe(true);
+    },
+  );
 });
 
 describe("column names with dots, brackets and quotes", () => {
