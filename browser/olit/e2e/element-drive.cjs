@@ -122,6 +122,48 @@ const ready = (page, ms = 120000) => until(async () => /Ready\./.test(await text
     const copied = await page.evaluate(() => window.__copied);
     check("a backward drag copies the answer", /Noted/.test(copied || ""), JSON.stringify(copied));
 
+    const placed = await page.evaluate(() => {
+        const host = document.querySelector("olit-plugin");
+        const kept = host.style.cssText;
+        host.style.cssText = "display:block;position:absolute;left:300px;top:150px;width:900px;height:600px";
+        const answer = [...host.shadowRoot.querySelectorAll("#messages .message.assistant")].at(-1);
+        const range = document.createRange();
+        range.selectNodeContents(answer);
+        const rects = range.getClientRects();
+        return { kept, from: [rects[0].left + 1, rects[0].top + rects[0].height / 2], to: [rects[rects.length - 1].right - 1, rects[rects.length - 1].top + rects[rects.length - 1].height / 2] };
+    });
+    await page.mouse.click(5, 5);
+    await page.mouse.move(...placed.from);
+    await page.mouse.down();
+    await page.mouse.move(...placed.to, { steps: 10 });
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    const button = await page.evaluate(() => {
+        const shadow = document.querySelector("olit-plugin").shadowRoot;
+        const btn = shadow.querySelector(".chat-copy-btn");
+        const messages = shadow.querySelector("#messages");
+        const answer = [...messages.querySelectorAll(".message.assistant")].at(-1);
+        const range = document.createRange();
+        range.selectNodeContents(answer);
+        const selected = range.getBoundingClientRect();
+        const box = btn.getBoundingClientRect();
+        const pane = messages.getBoundingClientRect();
+        return { beside: btn.previousElementSibling === messages, hidden: btn.hidden, gap: Math.round(box.top - selected.bottom), inPane: box.left >= pane.left - 1 && box.right <= pane.right + 1 };
+    });
+    check("on a host away from the page's corner, the copy button sits under the selection, beside the messages", button.beside && !button.hidden && button.gap >= 0 && button.gap <= 12 && button.inPane, JSON.stringify(button));
+    await page.mouse.click(5, 5);
+    await page.waitForTimeout(300);
+    const theme = await page.evaluate((kept) => {
+        const host = document.querySelector("olit-plugin");
+        const shadow = host.shadowRoot;
+        const app = shadow.querySelector("#app");
+        const btn = shadow.querySelector(".chat-copy-btn");
+        const result = { app: app.getAttribute("data-theme"), host: host.getAttribute("data-theme"), bg: getComputedStyle(app).getPropertyValue("--bg").trim(), button: getComputedStyle(btn).color, text: getComputedStyle(app).color };
+        host.style.cssText = kept;
+        return result;
+    }, placed.kept);
+    check("the theme is on #app, where Olit's colours win and reach the copy button", theme.app === "light" && theme.host === null && theme.bg === "#ffffff" && theme.button === theme.text, JSON.stringify(theme));
+
     const shownViewer = () =>
         page.evaluate(() => {
             const frame = document.querySelector("olit-plugin").shadowRoot.querySelector("#artifact-content iframe");
