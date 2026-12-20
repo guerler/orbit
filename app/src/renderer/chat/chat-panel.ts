@@ -37,8 +37,6 @@ export class ChatPanel {
   private pendingBlockBreak = false;
   private toolCards = new Map<string, HTMLElement>();
   private scrollLocked = true;
-  // Where the last autoscroll left the chat, so a scroll event it raised after more content
-  // landed does not read as the user scrolling up.
   private pinnedTop = 0;
   private thinkingEl: HTMLElement | null = null;
   private cwd = "";
