@@ -77,7 +77,7 @@ The Orbit core is loaded as a Pi extension from [`extensions/orbit/`](../extensi
 - [`teams/tool.ts`](../extensions/orbit/teams/tool.ts) -- `team_dispatch` (gated by `ORBIT_TEAM_DISPATCH=1`).
 - [`session-index/tools.ts`](../extensions/orbit/session-index/tools.ts) -- `chat_search`, `chat_session_context`, `chat_find_tool_calls` (gated by `ORBIT_SESSION_INDEX=1`).
 - [`activity.ts`](../extensions/orbit/activity.ts) + [`activity-hooks.ts`](../extensions/orbit/activity-hooks.ts) -- streams user prompts and tool calls into `<cwd>/activity.jsonl`. The file is git-ignored by Orbit's auto-`.gitignore`; it's a per-session sidecar, not durable record, and no gate's verdict reads it (the shell can't write it on the desktop; the file tools can).
-- [`context.ts`](../extensions/orbit/context.ts) -- assembles the system-prompt context (Galaxy posture, notebook digest, skill router).
+- [`context.ts`](../extensions/orbit/context.ts) -- assembles the system-prompt context (Galaxy posture, notebook digest, skill router) from the named sections in [`shared/prompt-sections.js`](../shared/prompt-sections.js).
 - [`ui-bridge.ts`](../extensions/orbit/ui-bridge.ts) -- forwards notebook changes from the chokidar watcher to the shell as `Notebook` widget payloads.
 - [`profiles.ts`](../extensions/orbit/profiles.ts) -- Galaxy server profile persistence; resolves plaintext vs encrypted API keys (encrypted-only profiles fail loud unless the shell has injected `GALAXY_API_KEY`).
 - [`git.ts`](../extensions/orbit/git.ts) -- bioinformatics-aware `.gitignore`, `loom.managed` repo marker, auto-commit on notebook change.

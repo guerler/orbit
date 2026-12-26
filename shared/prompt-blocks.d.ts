@@ -1,3 +1,5 @@
+import type { PromptSection } from "./prompt-sections.js";
+
 export function activeModelBlock(options?: { model?: string; provider?: string }): string;
 export function currentDateBlock(now?: Date, options?: { record?: string }): string;
 export function parameterReviewBlock(options?: { approved?: string }): string;
@@ -17,6 +19,7 @@ export function galaxyTerminology(options?: {
   more?: string[];
   invocationNote?: string;
   routing?: boolean;
+  includes?: (section: PromptSection) => boolean;
 }): string;
 export function artifactLinkGuidance(options?: {
   record?: string;
@@ -44,6 +47,7 @@ export function operatingDiscipline(options?: {
   realMechanism?: string;
   exists?: string;
   exportHint?: string;
+  includes?: (section: PromptSection) => boolean;
 }): string;
 export function verificationBlock(options?: {
   record?: string;
@@ -63,6 +67,7 @@ export function recordWrites(options?: {
   visibility?: string;
   writeVerb?: string;
   writeClaim?: string;
+  includes?: (section: PromptSection) => boolean;
 }): string;
 export function planConvention(options?: {
   tool?: (name: string) => string;
@@ -77,6 +82,7 @@ export function planConvention(options?: {
   awaitRun?: string;
   anchor?: (id: string) => string;
   anchorGuidance?: string;
+  includes?: (section: PromptSection) => boolean;
 }): string;
 export function executingAStep(options?: {
   record?: string;

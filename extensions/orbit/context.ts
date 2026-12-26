@@ -28,6 +28,12 @@ import { findGalaxyPageBlocks } from "./galaxy-page-binding";
 import { isLocalExecDisabled, isLocalShellDisabled } from "./local-exec";
 import { GalaxyApiError, galaxyCredentials, galaxyGet } from "./galaxy-api";
 import { capabilityProfile } from "../../shared/capability-profile.js";
+import {
+  includedSections,
+  LIVE_SECTIONS,
+  SYSTEM_SECTIONS,
+  type PromptSection,
+} from "../../shared/prompt-sections.js";
 import { resolveWorkspaceStateDirName, type WorkspaceStateDirName } from "./workspace-state-dir";
 import { SRA_IMPORT_GUIDANCE } from "./sra-import-gate";
 import { galaxyRecoveryGuidance } from "./galaxy-recovery";
@@ -233,33 +239,49 @@ ${galaxyPageMarkdownGuidance(galaxyToolFamily())}
 /** How long a turn waits for the listing before it goes without one. */
 const HISTORY_LISTING_MS = 5_000;
 
+/** The current history and its datasets as Galaxy listed them this turn. */
+export interface HistoryListing {
+  historyId: string;
+  manifest: string;
+}
+
 /**
- * The current history and its datasets, listed fresh each turn so the model names inputs by
- * the ids Galaxy has now, not ones it remembers. Nothing until a history is current and Galaxy
- * is connected; a history Galaxy no longer has stops being current.
+ * Lists the current history's datasets fresh for this turn, so the model names inputs by the
+ * ids Galaxy has now, not ones it remembers. Nothing until a history is current and Galaxy is
+ * connected. A history Galaxy no longer has stops being current, whether or not the turn's
+ * context shows it.
  */
-export async function buildHistoryBindingBlock(): Promise<string> {
+export async function listCurrentHistory(): Promise<HistoryListing | null> {
   const historyId = getCurrentHistoryId();
   const { url, apiKey } = galaxyCredentials();
-  if (!historyId || !url || !apiKey) return "";
-  let manifest: string;
-  try {
-    manifest = historyManifestBlock({
-      items: await galaxyGet(
+  let listing: HistoryListing | null = null;
+  if (historyId && url && apiKey) {
+    try {
+      const items = await galaxyGet(
         `/${historyContentsPath(historyId)}`,
         AbortSignal.timeout(HISTORY_LISTING_MS),
-      ),
-    });
-  } catch (error) {
-    if (error instanceof GalaxyApiError && error.status === 404) {
-      setCurrentHistoryId(null);
-      return "";
+      );
+      listing = { historyId, manifest: historyManifestBlock({ items }) };
+    } catch (error) {
+      if (error instanceof GalaxyApiError && error.status === 404) {
+        setCurrentHistoryId(null);
+      } else {
+        listing = { historyId, manifest: historyManifestBlock({ error }) };
+      }
     }
-    manifest = historyManifestBlock({ error });
   }
+  return listing;
+}
+
+/** The binding to the current history, with its listing, or nothing without one. */
+export function buildHistoryBindingBlock(listing: HistoryListing | null): string {
   // Only the browser shell shows the history beside the chat; elsewhere it is the one the
   // session last made or was given.
-  return historyBindingBlock(historyId, manifest, { shown: capabilityProfile().ui === "worker" });
+  return listing
+    ? historyBindingBlock(listing.historyId, listing.manifest, {
+        shown: capabilityProfile().ui === "worker",
+      })
+    : "";
 }
 
 /**
@@ -269,14 +291,38 @@ export async function buildHistoryBindingBlock(): Promise<string> {
  * re-tokenize the ~8K cached system prefix every turn. The data-not-instructions
  * security boundary lives inside buildNotebookExcerptBlock and travels with it.
  */
-async function buildLiveNotebookContext(): Promise<string> {
-  return [
-    await buildHistoryBindingBlock(),
-    await buildNotebookExcerptBlock(),
-    await buildGalaxyPageBindingBlock(),
-  ]
-    .filter(Boolean)
-    .join("\n");
+async function buildLiveNotebookContext(includes: Includes): Promise<string> {
+  const listing = await listCurrentHistory();
+  return composeSections(LIVE_SECTIONS, includes, {
+    history: () => buildHistoryBindingBlock(listing),
+    notebook: buildNotebookExcerptBlock,
+    "page-binding": buildGalaxyPageBindingBlock,
+  });
+}
+
+/** Whether a prompt section is in this prompt. */
+type Includes = (section: PromptSection) => boolean;
+
+/** The sections this prompt is composed of. */
+function promptSections(): Includes {
+  const included = includedSections();
+  return (section) => included.has(section);
+}
+
+/**
+ * Builds the included sections in `order`, without building the others, and joins what they
+ * render.
+ */
+async function composeSections<S extends PromptSection>(
+  order: readonly S[],
+  includes: Includes,
+  builders: Record<S, () => string | Promise<string>>,
+): Promise<string> {
+  const rendered: string[] = [];
+  for (const name of order) {
+    if (includes(name)) rendered.push(await builders[name]());
+  }
+  return rendered.filter(Boolean).join("\n");
 }
 
 /**
@@ -448,7 +494,8 @@ page id:
  */
 export function buildGalaxyContextBlock({
   legacyTranscript = false,
-}: { legacyTranscript?: boolean } = {}): string {
+  includes = () => true,
+}: { legacyTranscript?: boolean; includes?: Includes } = {}): string {
   const cfg = loadConfig();
   // Local mode short-circuits — no Galaxy guidance, even if connected.
   if (cfg.executionMode === "local") {
@@ -495,7 +542,7 @@ ${legacyTranscript ? legacyGalaxyNamesBlock(family.tool) : ""}${pageNotebook() ?
 
 ${draftingAPlan({ tool: family.tool })}
 
-${galaxyTerminology({ tool: family.tool })}
+${galaxyTerminology({ tool: family.tool, includes })}
 
 ${uploadingLocalDataBlock()}
 ${gettingDataIn({ tool: family.tool })}
@@ -704,9 +751,10 @@ replies.`;
  * Conversation-level rules that apply to every turn, not specific to
  * plans / Galaxy / local execution.
  */
-function buildOperatingDisciplineBlock(): string {
-  if (!pageNotebook()) return `${operatingDiscipline()}\n\n`;
+function buildOperatingDisciplineBlock(includes: Includes): string {
+  if (!pageNotebook()) return `${operatingDiscipline({ includes })}\n\n`;
   return `${operatingDiscipline({
+    includes,
     exists: galaxyReadOnly()
       ? "Nothing is saved in this read-only conversation: it keeps no notebook."
       : `A notebook write exists only after \`${galaxyToolFamily().tool("update_page")}\` runs and
@@ -729,7 +777,9 @@ export function buildVerificationDisciplineBlock(): string {
   return `${verificationBlock({ recordFile: notebookName(), ...(runCheck ? { runCheck } : {}) })}\n`;
 }
 
-function buildPlanConventionBlock(opts: { omitAnchors?: boolean } = {}): string {
+function buildPlanConventionBlock(
+  opts: { omitAnchors?: boolean; includes?: Includes } = {},
+): string {
   const omitAnchors = opts.omitAnchors === true;
   const page = pageNotebook()
     ? {
@@ -744,6 +794,7 @@ plans based on interpretations, and so on. Multiple plans coexist.`,
   return `${planConvention({
     tool: galaxyToolFamily().tool,
     omitAnchors,
+    includes: opts.includes,
     anchorGuidance: anchorGuidance(omitAnchors),
     ...page,
   })}\n`;
@@ -806,10 +857,11 @@ record once everything is settled.
  * Notebook-write discipline. The notebook is the source of truth; many
  * user requests boil down to "write this in the notebook."
  */
-function buildNotebookWriteBlock(): string {
-  if (pageNotebook()) return `${recordWrites(pageNotebookWrites())}\n`;
+function buildNotebookWriteBlock(includes: Includes): string {
+  if (pageNotebook()) return `${recordWrites({ ...pageNotebookWrites(), includes })}\n`;
   const nbPath = getNotebookPath() || "notebook.md";
   return `${recordWrites({
+    includes,
     tool: galaxyToolFamily().tool,
     howToWrite: `that is **a file edit on \`${nbPath}\`**. Use **Edit** or
 **Write**. No structured tool needed; there are no \`analysis_*\` plan
@@ -1045,35 +1097,29 @@ export function setupContextInjection(pi: ExtensionAPI): void {
     for (const notice of takeShadowNotices(discoverInstructionFiles())) {
       ctx.ui.notify(notice, "info");
     }
-    const systemPrompt = [
-      buildActiveModelBlock(),
-      buildTesterIdBlock(),
-      buildCurrentDateBlock(),
-      buildOperatingDisciplineBlock(),
-      buildVerificationDisciplineBlock(),
-      buildPlanConventionBlock({ omitAnchors }),
-      buildParameterReviewBlock(),
-      buildChatFormattingBlock(),
-      buildNotebookWriteBlock(),
-      buildExecutionModeBlock(),
-      buildReadOnlyGalaxyBlock(),
-      buildGalaxyContextBlock({ legacyTranscript }),
-      galaxyRecoveryGuidance(galaxyToolFamily()),
-      galaxyPollGuidance(galaxyToolFamily()),
-      buildSkillsContext(),
-      buildLocalEnvContext(ctx.cwd),
-      buildNoLocalShellBlock(),
-      buildTeamDispatchContext(),
-      buildSessionIndexContext(),
-      // Last on purpose: the user's OWN preferences read inside the frame of
-      // everything above, and last position in the cached prefix earns the most
-      // attention. Only the global file gets this slot -- a workspace LOOM.md
-      // travels with the directory and rides the lower-authority context
-      // channel below instead.
-      buildUserInstructionsBlock(),
-    ]
-      .filter(Boolean)
-      .join("\n");
+    const includes = promptSections();
+    const systemPrompt = await composeSections(SYSTEM_SECTIONS, includes, {
+      "active-model": buildActiveModelBlock,
+      "tester-id": buildTesterIdBlock,
+      "current-date": () => buildCurrentDateBlock(),
+      "operating-discipline": () => buildOperatingDisciplineBlock(includes),
+      verification: buildVerificationDisciplineBlock,
+      "plan-convention": () => buildPlanConventionBlock({ omitAnchors, includes }),
+      "parameter-review": buildParameterReviewBlock,
+      "chat-formatting": buildChatFormattingBlock,
+      "notebook-writes": () => buildNotebookWriteBlock(includes),
+      "execution-mode": buildExecutionModeBlock,
+      "read-only-galaxy": buildReadOnlyGalaxyBlock,
+      "galaxy-context": () => buildGalaxyContextBlock({ legacyTranscript, includes }),
+      "galaxy-recovery": () => galaxyRecoveryGuidance(galaxyToolFamily()),
+      "galaxy-polling": () => galaxyPollGuidance(galaxyToolFamily()),
+      skills: buildSkillsContext,
+      "local-environment": () => buildLocalEnvContext(ctx.cwd),
+      "no-local-shell": buildNoLocalShellBlock,
+      "team-dispatch": buildTeamDispatchContext,
+      "session-index": buildSessionIndexContext,
+      "user-instructions": buildUserInstructionsBlock,
+    });
 
     // Refresh skill catalogs in the background so new/edited upstream skills
     // appear next session. Non-blocking: this turn already rendered from cache.
@@ -1132,7 +1178,7 @@ export function setupContextInjection(pi: ExtensionAPI): void {
     const workspace = buildWorkspaceInstructionsContext();
     if (workspace) insert(ORBIT_WORKSPACE_INSTRUCTIONS_TYPE, workspace);
 
-    const live = await buildLiveNotebookContext();
+    const live = await buildLiveNotebookContext(promptSections());
     if (live) insert(ORBIT_NOTEBOOK_CONTEXT_TYPE, live);
 
     return { messages };

@@ -79,6 +79,9 @@ Editing flow:
 /** @param {string} name */
 const bare = (name) => name;
 
+/** Every prompt section is present: a block's pointers to the others all render. */
+const everySection = () => true;
+
 /**
  * Importing SRA/ENA runs: one importer job for the whole set, verified before use. `before` is a
  * paragraph a shell puts first (the browser says when the importer applies); `record` is what
@@ -207,8 +210,9 @@ get blank lines from the renderer; run-on prose does not.`;
 /**
  * The Galaxy terms the agent should know. `more` are a shell's own bullets, placed after the
  * UDT one; `invocationNote` says how this shell tracks an invocation; `routing` adds the plan
- * routing tags, which only mean something where a step can run locally.
- * @param {{ tool?: (name: string) => string, more?: string[], invocationNote?: string, routing?: boolean }} [options]
+ * routing tags, which only mean something where a step can run locally; `includes` says which
+ * prompt sections are present to point to.
+ * @param {{ tool?: (name: string) => string, more?: string[], invocationNote?: string, routing?: boolean, includes?: (section: import("./prompt-sections.js").PromptSection) => boolean }} [options]
  * @returns {string}
  */
 export function galaxyTerminology({
@@ -216,6 +220,7 @@ export function galaxyTerminology({
   more = [],
   invocationNote = `Tracked in the notebook via \`${NOTEBOOK_FENCE_WRITE_PREFIX}-invocation\` blocks.`,
   routing = true,
+  includes = everySection,
 } = {}) {
   const invocation = invocationNote ? ` ${invocationNote}` : "";
   return `### Galaxy terminology
@@ -228,7 +233,7 @@ export function galaxyTerminology({
   wrappers locally when the user asks for a UDT** -- that's a different
   concept (legacy ToolShed tools). Reach for those Galaxy tools rather than
   inventing a local workaround. When authoring the UDT definition, fetch
-  the \`udt-authoring\` skill first (see Skills repositories below) rather
+  the \`udt-authoring\` skill first${includes("skills") ? " (see Skills repositories below)" : ""} rather
   than writing the YAML from memory.
 ${more.map((term) => `${term}\n`).join("")}- **Workflow invocation**: a single run of a Galaxy workflow on a
   history.${invocation}
@@ -395,8 +400,9 @@ Galaxy refuses the page. Present data as Markdown tables or prose; for code or p
  * How the agent conducts itself. `record` is what the durable record is called; `credentials`
  * says where a missing key lives in this shell; `mechanism` and `realMechanism` say what
  * compaction is here and what the user can do about it; `exists` is what counts as a write
- * having happened; `exportHint` is how this shell hands over a whole transcript.
- * @param {{ record?: string, credentials?: string, mechanism?: string, realMechanism?: string, exists?: string, exportHint?: string }} [options]
+ * having happened; `exportHint` is how this shell hands over a whole transcript;
+ * `includes` says which prompt sections are present to point to.
+ * @param {{ record?: string, credentials?: string, mechanism?: string, realMechanism?: string, exists?: string, exportHint?: string, includes?: (section: import("./prompt-sections.js").PromptSection) => boolean }} [options]
  * @returns {string}
  */
 export function operatingDiscipline({
@@ -433,6 +439,7 @@ misreported your own state.`,
 button in the Chat pane header (the download icon, which saves the
 transcript as Markdown) rather than reconstructing it by hand; if they
 want it from you, `,
+  includes = everySection,
 } = {}) {
   return `## Operating discipline
 
@@ -491,8 +498,12 @@ ${exists} **Never tell the user something was saved unless a write tool
 actually ran and succeeded** this turn -- a turn can end on a provider
 error right after you've streamed a "saved as \`X\`" line, leaving a
 confident claim with no file behind it. Announce the save only once the
-tool confirms it; a successful write still owes the **Verification before
-completion** check below before you call the work done, and if a write
+tool confirms it${
+    includes("verification")
+      ? `; a successful write still owes the **Verification before
+completion** check below before you call the work done,`
+      : ","
+  } and if a write
 fails, say so.
 
 Reproducing a large block of text verbatim -- a whole chat history or
@@ -611,8 +622,9 @@ otherwise leave it pending and record the blocker.`;
  * Writing the durable record. `heading` and `record` name it; `howToWrite` is the mechanics
  * (a file edit, or a page tool); `editing` are a shell's own bullets on that; `visibility`
  * says how the record's content reaches the model; `writeVerb` is what writing is called in
- * the same-turn rule; `writeClaim` is a shell's own paragraph on claiming a write.
- * @param {{ tool?: (name: string) => string, heading?: string, record?: string, howToWrite?: string, editing?: string[], visibility?: string, writeVerb?: string, writeClaim?: string }} [options]
+ * the same-turn rule; `writeClaim` is a shell's own paragraph on claiming a write; `includes`
+ * says which prompt sections are present to point to.
+ * @param {{ tool?: (name: string) => string, heading?: string, record?: string, howToWrite?: string, editing?: string[], visibility?: string, writeVerb?: string, writeClaim?: string, includes?: (section: import("./prompt-sections.js").PromptSection) => boolean }} [options]
  * @returns {string}
  */
 export function recordWrites({
@@ -630,6 +642,7 @@ the elided middle of a large notebook. That project-data message is
 reference`,
   writeVerb = "edit the notebook",
   writeClaim = "",
+  includes = everySection,
 } = {}) {
   return `${heading}
 
@@ -657,7 +670,7 @@ else's work with nothing to signal the error.
 **This applies to inputs as much as outputs.** The ids of datasets you *ran something on*
 are as easy to get wrong as the ids of what came back, and they are the ones most often
 recalled from earlier in the conversation. Before naming an input dataset, confirm its id
-from \`${tool("get_history_contents")}\` for the bound history in this turn. An id you have not seen in a
+from \`${tool("get_history_contents")}\` for ${includes("history") ? "the bound history" : "the current history"} in this turn. An id you have not seen in a
 tool result this turn is a guess, however familiar it looks.
 ${writeClaim ? `\n${writeClaim}\n` : ""}
 Free-form chat continues to be fine for clarifying questions, quick
@@ -669,8 +682,9 @@ answers, and turn-by-turn dialogue that doesn't need persistence.`;
  * record is; `record`/`recordFile` name it; `writeVerb` is how a plan gets written there;
  * `shell` is who renders the plan card; `local` says whether steps can run off Galaxy;
  * `omitAnchors` drops the step anchors a shell has no use for; `override` is this shell's
- * manual-override sentence; `awaitRun` is how a template step's verification waits.
- * @param {{ tool?: (name: string) => string, intro?: string, record?: string, recordFile?: string, writeVerb?: string, shell?: string, local?: boolean, omitAnchors?: boolean, override?: string, awaitRun?: string, anchor?: (id: string) => string, anchorGuidance?: string }} [options]
+ * manual-override sentence; `awaitRun` is how a template step's verification waits; `includes`
+ * says which prompt sections are present to point to.
+ * @param {{ tool?: (name: string) => string, intro?: string, record?: string, recordFile?: string, writeVerb?: string, shell?: string, local?: boolean, omitAnchors?: boolean, override?: string, awaitRun?: string, anchor?: (id: string) => string, anchorGuidance?: string, includes?: (section: import("./prompt-sections.js").PromptSection) => boolean }} [options]
  * @returns {string}
  */
 export function planConvention({
@@ -691,6 +705,7 @@ honor it and skip the remaining gates.`,
   awaitRun = "poll Galaxy invocation to `ok` and inspect BAM outputs",
   anchor = (id) => ` {#${id}}`,
   anchorGuidance = "",
+  includes = everySection,
 } = {}) {
   const a = (id) => (omitAnchors ? "" : anchor(id));
   const heading = local ? "## Project model and plan sections" : "## Plans and the approval gate";
@@ -731,8 +746,12 @@ the geographic distribution analysis").
 
 When the user **does** ask for a plan, follow this order strictly. With
 Galaxy connected, the order starts before the draft: call
-\`${tool("recommend_iwc_workflows")}\`, then check tool availability (see
-"Drafting a new plan") -- the routing tag depends on what they return.
+\`${tool("recommend_iwc_workflows")}\`, then check tool availability${
+    includes("galaxy-context")
+      ? ` (see
+"Drafting a new plan")`
+      : ""
+  } -- the routing tag depends on what they return.
 
 1. **Draft in chat (NOT in the ${record} yet).** Reply in chat with a
    \`\`\`plan fenced block formatted as a plan section (see template
@@ -746,8 +765,12 @@ Galaxy connected, the order starts before the draft: call
    revise the draft IN CHAT and ask again. Loop until they approve.
 3. **Show the parameter table in chat.** Once the plan structure is
    approved, surface the parameter table for the user to review and
-   edit. See the "Parameter review" block for what to show and
-   how to handle edits. Still NOT in the ${record}.
+   edit.${
+     includes("parameter-review")
+       ? ` See the "Parameter review" block for what to show and
+   how to handle edits.`
+       : ""
+   } Still NOT in the ${record}.
 4. **Wait for explicit parameters approval.** Same trigger words as
    step 2. Iterate on user edits until they approve.
 
